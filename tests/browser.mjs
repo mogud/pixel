@@ -11,6 +11,7 @@ const executablePath = process.env.CHROME || [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'
 ].find(existsSync)
 const url = process.argv[2] || 'http://127.0.0.1:4173/'
+const local = ['127.0.0.1', 'localhost'].includes(new URL(url).hostname)
 const browser = await chromium.launch({ executablePath, headless: true })
 const errors = []
 const shots = process.env.SHOTS
@@ -19,7 +20,8 @@ const screenshot = async (p, name) => {
 }
 
 function listen(page) {
-  page.setDefaultTimeout(15000)
+  // 公网验收还包含 DNS、跨区链路、TLS 和多个全新浏览器上下文的冷加载。
+  page.setDefaultTimeout(local ? 15000 : 60000)
   page.on('pageerror', e => errors.push(e.message))
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
   page.on('response', r => { if (r.status() >= 400) errors.push(r.status() + ' ' + r.url()) })
@@ -38,7 +40,7 @@ async function hash(p) {
 }
 
 async function checkServer() {
-  if (!['localhost', '127.0.0.1'].includes(new URL(url).hostname)) return
+  if (!local) return
   for (const path of ['build/kernel.wasm', 'assets/coast.webp', 'build/source.json']) {
     const address = new URL(path, url)
     const expected = readFileSync(new URL('../web/' + path, import.meta.url))

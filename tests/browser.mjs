@@ -1,7 +1,7 @@
 // 可选端到端验收。启动静态站点后执行 node tests/browser.mjs [URL]。
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 
 const require = createRequire(new URL('../.lin/qa/package.json', import.meta.url))
 const { chromium } = require('playwright-core')
@@ -35,6 +35,22 @@ async function hash(p) {
     const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data
     return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data))).join('.')
   })
+}
+
+async function checkServer() {
+  if (!['localhost', '127.0.0.1'].includes(new URL(url).hostname)) return
+  for (const path of ['build/kernel.wasm', 'assets/coast.webp', 'build/source.json']) {
+    const address = new URL(path, url)
+    const expected = readFileSync(new URL('../web/' + path, import.meta.url))
+    const head = await fetch(address, { method: 'HEAD' })
+    assert.equal(head.status, 200)
+    assert.equal(head.headers.get('content-length'), String(expected.length))
+    assert.equal((await head.arrayBuffer()).byteLength, 0)
+    const get = await fetch(address)
+    assert.equal(get.headers.get('content-length'), head.headers.get('content-length'))
+    assert.deepEqual(Buffer.from(await get.arrayBuffer()), expected)
+  }
+  console.log('✓ 本地预览的 HEAD 长度、空响应体和 GET 逐字节校验')
 }
 
 async function checkDesktop() {
@@ -87,6 +103,10 @@ async function checkDesktop() {
   console.log('✓ 连续拖动只占一条历史，重做与重置可用')
 
   await p.click('[data-view="2"]')
+  await p.keyboard.down('Space')
+  assert.equal(await p.getAttribute('[data-view="1"]', 'aria-pressed'), 'true')
+  await p.keyboard.up('Space')
+  assert.equal(await p.getAttribute('[data-view="2"]', 'aria-pressed'), 'true')
   const handle = await p.locator('#divider').boundingBox()
   await p.mouse.move(handle.x + 15, handle.y + 40)
   await p.mouse.down()
@@ -205,6 +225,46 @@ async function checkDesktop() {
   await p.close()
 }
 
+async function checkInputsAndFallback() {
+  const p = await browser.newPage({ reducedMotion: 'reduce' })
+  listen(p)
+  // 模拟 WebAssembly 模块失效，不影响真实 JS 模块和用户图片。
+  await p.route('**/build/kernel.wasm', route => route.fulfill({
+    contentType: 'application/wasm', body: Buffer.from([1])
+  }))
+  await p.goto(url)
+  await ready(p)
+  assert.equal(await p.innerText('#engine-name'), 'JavaScript')
+  assert.match(await p.innerText('#toast'), /WebAssembly/)
+  for (const type of ['paste', 'drop']) {
+    const name = type + '.png'
+    await p.evaluate(async type => {
+      const canvas = document.createElement('canvas')
+      canvas.width = type === 'drop' ? 8192 : 33
+      canvas.height = 64
+      const ctx = canvas.getContext('2d')
+      ctx.fillStyle = '#FFCC33'
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
+      const blob = await new Promise(resolve => canvas.toBlob(resolve))
+      const files = new DataTransfer()
+      files.items.add(new File([blob], type + '.png', { type: 'image/png' }))
+      const event = type === 'paste'
+        ? new ClipboardEvent('paste', { clipboardData: files, bubbles: true })
+        : new DragEvent('drop', { dataTransfer: files, bubbles: true })
+      document.dispatchEvent(event)
+    }, type)
+    await p.waitForFunction(name => document.title.startsWith(name), name)
+    await ready(p)
+    assert.equal(await p.innerText('#dimensions'), type === 'drop' ? '4096 × 32 px' : '33 × 64 px')
+  }
+  const original = await hash(p)
+  await p.setInputFiles('#picker', { name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from([1, 2, 3]) })
+  await p.waitForFunction(() => document.querySelector('#toast').textContent.includes('无法解码'))
+  assert.equal(await hash(p), original)
+  console.log('✓ WebAssembly 异常回退、粘贴、拖放、超长图缩放和无效文件保护')
+  await p.close()
+}
+
 async function checkMobile() {
   const p = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, reducedMotion: 'reduce' })
   listen(p)
@@ -236,8 +296,10 @@ async function checkMobile() {
 }
 
 try {
+  await checkServer()
   await checkDesktop()
   await checkMobile()
+  await checkInputsAndFallback()
   assert.deepEqual(errors, [])
 } catch (e) {
   console.error(errors)

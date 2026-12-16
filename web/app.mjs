@@ -11,6 +11,7 @@ import { setupShowcase } from './ui/showcase.mjs'
 
 let file
 let userOpening = false
+let keyboardFocus = false
 
 // @Extern("pixelChanged") 由 Lin 在提交、预览、撤销和视图变化后回调。
 globalThis.pixelChanged = flags => {
@@ -38,6 +39,7 @@ function pick(next) {
 
 function keyboard(event) {
   if ($('dialog[open]') || event.isComposing) return
+  if (event.key === 'Tab') keyboardFocus = true
   const key = event.key.toLowerCase()
   const modifier = event.ctrlKey || event.metaKey
   if (key === 'escape') {
@@ -51,7 +53,7 @@ function keyboard(event) {
   else if (modifier && key === 'y') edit('redo')
   else if (modifier) return
   else if (key === ' ') {
-    if (event.target.matches('button:focus-visible, a:focus-visible')) return
+    if (event.target.closest('.menu') || (keyboardFocus && event.target.matches('button, a'))) return
     holdOriginal(true)
   } else if (key === '+' || key === '=') magnify(1.25)
   else if (key === '-') magnify(.8)
@@ -72,6 +74,7 @@ setupViewport()
 setupStorage()
 setupBenchmark()
 setupShowcase()
+window.addEventListener('pointerdown', () => { keyboardFocus = false }, true)
 window.addEventListener('keydown', keyboard)
 window.addEventListener('keyup', e => { if (e.key === ' ') holdOriginal(false) })
 window.addEventListener('blur', () => holdOriginal(false))

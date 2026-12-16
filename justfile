@@ -41,15 +41,16 @@ build:
     {{lin}} run tools/showcase.lin
 
 check:
-    {{lin}} fmt --check src engine/src tools
+    {{lin}} fmt --check src engine/src tools tests/repro
     {{lin}} check --deny-warnings
     {{lin}} check engine --deny-warnings
     {{lin}} check tools/serve.lin --deny-warnings
     {{lin}} check tools/showcase.lin --deny-warnings
+    {{lin}} check tests/repro/http_length.lin --deny-warnings
     {{lin}} check tools/art --deny-warnings
 
 fmt:
-    {{lin}} fmt -w src engine/src tools
+    {{lin}} fmt -w src engine/src tools tests/repro
 
 # 本地预览，无需 Node.js
 serve port="4173": build

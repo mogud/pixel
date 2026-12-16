@@ -34,6 +34,17 @@ function rng(seed) {
   }
 }
 
+test('页面展示的函数和行号来自本次构建的 Lin 源码', () => {
+  const snippets = JSON.parse(readFileSync(new URL('../web/build/source.json', import.meta.url), 'utf8'))
+  assert.equal(snippets.length, 8)
+  for (const { path, line, code } of snippets) {
+    const source = readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+    const start = source.indexOf(code)
+    assert.notEqual(start, -1)
+    assert.equal(source.slice(0, start).split('\n').length, line)
+  }
+})
+
 test('wasm32-none 无导入，公开的内核接口与 JS 模块一致', () => {
   assert.deepEqual(WebAssembly.Module.imports(module), [])
   for (const api of [wasm, js]) {

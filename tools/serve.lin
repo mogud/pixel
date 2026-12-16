@@ -1,6 +1,7 @@
 //! 只在回环地址提供 web/ 内的静态资源。
 import std.fs
 import std.http
+import std.net
 import std.os
 import std.strings
 
@@ -17,7 +18,9 @@ fun Mime(file: String) -> String {
 
 fun Page(req: http.Request) -> http.Response {
 	if req.method != "GET" && req.method != "HEAD" {
-		return http.Response.NotFound("GET only")
+		let response = http.Response.New(405, "Method Not Allowed", "")
+		response.headers.Set("Allow", "GET, HEAD")
+		return response
 	}
 	var file = req.path
 	for i in 0..file.Len() {
@@ -41,10 +44,64 @@ fun Page(req: http.Request) -> http.Response {
 	if !fs.Exists(path) || fs.IsDirectory(path) {
 		return http.Response.NotFound("File not found")
 	}
-	let response = http.Response.Ok(if req.method == "GET" { fs.ReadText(path) } else { "" })
+	let response = http.Response.Ok(fs.ReadText(path))
 	response.headers.Set("Content-Type", Mime(file))
 	response.headers.Set("Cache-Control", "no-store")
 	response
+}
+
+// Lin 0.10.0 的 Response.Format 会自动追加正文长度。先生成完整 GET 响应，
+// 再对 HEAD 只发送首部，避免手工设置 Content-Length 导致重复。见 docs/lin-issues.md。
+fun Reply(stream: net.TcpStream) {
+	var conn = stream
+	defer {
+		conn.Close()
+	}
+	conn.SetReadTimeoutMs(4000)
+	conn.SetWriteTimeoutMs(10000)
+	var raw = ""
+	for !raw.Contains("\r\n\r\n") {
+		if raw.Len() >= 16384 { return }
+		match conn.Recv(4096) {
+			.Ok(part) => {
+				if part.Len() == 0 { return }
+				raw += part
+			}
+			.Err(_) => {
+				return
+			}
+		}
+	}
+	if let .Ok(req) = http.ParseRequest(raw) {
+		let response = Page(req)
+		let wire = response.Format()
+		let end = if req.method == "HEAD" { wire.IndexOf("\r\n\r\n") + 4 } else { wire.Len() }
+		var sent = 0
+		for sent < end {
+			match conn.Send(wire.Slice(sent, end)) {
+				.Ok(count) => {
+					if count == 0 { return }
+					sent += count
+				}
+				.Err(_) => {
+					return
+				}
+			}
+		}
+	}
+}
+
+fun Serve(port: I64) -> Unit ! String {
+	var listener = try net.TcpListener.Listen("127.0.0.1", port)
+	defer {
+		listener.Close()
+	}
+	Println("Pixel Studio  http://127.0.0.1:" + I64ToString(port))
+	for {
+		let conn = try listener.Accept()
+		_ = spawn { Reply(conn) }
+	}
+	.Ok(.())
 }
 
 pub fun Main() -> I64 {
@@ -55,8 +112,11 @@ pub fun Main() -> I64 {
 			port = n
 		}
 	}
-	Println("Pixel Studio  http://127.0.0.1:" + I64ToString(port))
-	match http.Serve("127.0.0.1", port, (req: http.Request) => Page(req)) {
+	if port < 1 || port > 65535 {
+		Println("Invalid port")
+		return 1
+	}
+	match Serve(port) {
 		.Ok(_) => 0
 		.Err(e) => {
 			Println(e)

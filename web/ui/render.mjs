@@ -84,7 +84,12 @@ function fail(message) {
 
 function receive(data) {
   inFlight = false
-  if (queued) { pump(); return }
+  if (queued) {
+    // 单个 Worker 按顺序完成。拖动时展示已算出的最近一帧，导出只在最终帧开放。
+    if (data.mode === queued.config.mode) paint(output, data.pixels)
+    pump()
+    return
+  }
   if (data.id !== revision) return
   paint(output, data.pixels)
   $('#art').toggleAttribute('data-smooth', [2, 3, 4].includes(get('mode')))
@@ -119,7 +124,7 @@ export function requestFrame() {
     activeEngine = engine
     worker = imageWorker(source, receive, fail)
   }
-  // 快速连续输入只保留最新一组。后完成的旧帧不能覆盖已提交的参数。
+  // 一次只发一个任务。连续输入时只保留最后一组待计算的参数。
   queued = { type: 'render', engine, id: ++revision, config: settings() }
   pump()
 }

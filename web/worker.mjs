@@ -33,7 +33,7 @@ async function render({ id, engine, config }) {
   const elapsed = performance.now() - start
   const pixels = output.slice().buffer
   const colors = Array.from(k.palette.subarray(0, config.count))
-  self.postMessage({ type: 'render', id, engine, elapsed, colors, pixels }, [pixels])
+  self.postMessage({ type: 'render', id, engine, mode: config.mode, elapsed, colors, pixels }, [pixels])
 }
 
 async function thumbnails({ presets, engine }) {

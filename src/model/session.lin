@@ -1,0 +1,117 @@
+//! 有界的参数快照。预览只改 current，提交才移动环形历史游标。
+
+const CAPACITY: I32 = 41
+
+internal struct Session {
+	current: Settings = Settings{}
+	samples: Array[I32, 32] = Array.Zero()
+	history: Array[Settings, 41] = Array.Zero()
+	start: I32 = 0
+	index: I32 = 0
+	end: I32 = 0
+	view: I32 = 0
+	split: I32 = 500
+	engine: I32 = 0
+	internal camera: ^Camera
+}
+
+internal fun New() -> ^Session {
+	let session = box Session{ camera: box Camera{} }
+	Begin(session)
+	session
+}
+
+// JS 目标与页面同寿命。复用当前会话和历史区，旧快照移出游标范围即可。
+internal fun Clear(s: ^Session) {
+	s.current = Defaults(0)
+	s.samples = Array.Zero()
+	s.engine = 0
+	s.view = 0
+	s.split = 500
+	Begin(s)
+}
+
+internal fun Begin(s: ^Session) {
+	s.start = 0
+	s.index = 0
+	s.end = 0
+	s.history[0] = s.current
+}
+
+internal fun Read(s: ^Session, field: I32) -> I32 {
+	match field {
+		60 => s.view
+		61 => s.split
+		62 => s.engine
+		70 => s.index
+		71 => s.end - s.index
+		_ => {
+			if field >= 10 && field < 10 + s.current.count && s.current.palette == 0 {
+				return s.samples[field - 10]
+			}
+			Value(s.current, field)
+		}
+	}
+}
+
+// 颜色来自内核的异步读回，不进入历史记录。宿主只回传当前帧的色板。
+internal fun SampleColor(s: ^Session, index: I32, rgb: I32) {
+	if index >= 0 && index < 32 {
+		s.samples[index] = rgb & 0xffffff
+	}
+}
+
+fun Saved(s: ^Session) -> Settings {
+	s.history[(s.start + s.index) % CAPACITY]
+}
+
+fun Commit(s: ^Session) -> Bool {
+	if Equal(s.current, Saved(s)) { return false }
+	if s.index + 1 == CAPACITY {
+		s.start = (s.start + 1) % CAPACITY
+	} else {
+		s.index += 1
+	}
+	s.end = s.index
+	s.history[(s.start + s.index) % CAPACITY] = s.current
+	true
+}
+
+// 位标志 1 刷新控件，2 请求计算，4 保存文档，8 更新视图。
+// 50/51 撤销/重做，52/53 重置效果/色彩，54/55 提交/放弃草稿。
+internal fun Edit(s: ^Session, action: I32, input: I32, commit: Bool) -> I32 {
+	if action == 60 {
+		s.view = Clamp(input, 0, 2)
+		return 8
+	}
+	if action == 61 {
+		s.split = Clamp(input, 0, 1000)
+		return 8
+	}
+	if action == 62 {
+		let value = Clamp(input, 0, 1)
+		if s.engine == value { return 0 }
+		s.engine = value
+		return 7
+	}
+	let prev = s.current
+	if action == 50 || action == 51 {
+		if !Equal(prev, Saved(s)) {
+			s.current = Saved(s)
+			return 3
+		}
+		let next = if action == 50 { s.index - 1 } else { s.index + 1 }
+		if next < 0 || next > s.end { return 0 }
+		s.index = next
+		s.current = Saved(s)
+		return 7
+	}
+	if action == 55 {
+		s.current = Saved(s)
+	} else if action != 54 {
+		s.current = Update(prev, action, input, s.samples)
+	}
+	let changes = if Equal(prev, s.current) { 0i32 } else { 3i32 }
+	if commit && action != 55 && Commit(s) { return changes | 5 }
+	changes
+}

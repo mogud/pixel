@@ -1,0 +1,118 @@
+//! 自动取色。分层采样、最远点播种与五轮 K-means，最后按明度排序。
+@file:Unsafe
+
+fun Closest(colors: *I32, count: I32, sample: I32) -> I32 {
+	var best = 0i32
+	var score = 1000000i32
+	var i = 0i32
+	for i < count {
+		let d = Distance(sample, colors[i])
+		if d < score {
+			best = i
+			score = d
+			if d == 0 { break }
+		}
+		i += 1
+	}
+	best
+}
+
+fun Seed(samples: *I32, values: *I32, n: I32, colors: *I32, count: I32) {
+	colors[0] = samples[n / 2]
+	var k = 1i32
+	for k < count {
+		var farthest = 0i32
+		var gap = 0i32
+		var j = 0i32
+		for j < n {
+			let d = Distance(colors[k - 1], samples[j])
+			if k == 1 || d < values[j] {
+				values[j] = d
+			}
+			if values[j] > gap {
+				gap = values[j]
+				farthest = j
+			}
+			j += 1
+		}
+		colors[k] = samples[farthest]
+		k += 1
+	}
+}
+
+fun Centroids(samples: *I32, n: I32, colors: *I32, count: I32, totals: *I32) {
+	for _ in 0..5 {
+		var j = 0i32
+		for j < count * 4 {
+			totals[j] = 0
+			j += 1
+		}
+		var i = 0i32
+		for i < n {
+			let c = samples[i]
+			let index = Closest(colors, count, c) * 4
+			totals[index] += R(c)
+			totals[index + 1] += G(c)
+			totals[index + 2] += B(c)
+			totals[index + 3] += 1
+			i += 1
+		}
+		var k = 0i32
+		for k < count {
+			let pos = k * 4
+			let weight = totals[pos + 3]
+			if weight > 0 {
+				colors[k] = RGB(totals[pos] / weight, totals[pos + 1] / weight, totals[pos + 2] / weight)
+			}
+			k += 1
+		}
+	}
+}
+
+// 颜色表之后复用不小于 33,280 字节的临时区；不修改输入图。
+@Export("ExtractPalette")
+pub fun ExtractPalette(base: I64, width: I32, height: I32, count: I32) -> I32 {
+	if base <= 0 || width < 1 || height < 1 || width > 8192 || height > 8192 || width * height > 16777216 || count < 2 || count > 32 {
+		return 1
+	}
+	let src = base as *I32
+	let length = width * height
+	let colors = (base + length as I64 * 8) as *I32
+	let samples = colors + 32
+	let values = samples + 4096
+	let totals = values + 4096
+	var n = 0i32
+	let limit = if length > 4096 { 4096i32 } else { length }
+	for i in 0..limit as I64 {
+		let start = i * length as I64 / limit as I64
+		let end = (i + 1) * length as I64 / limit as I64
+		let index = start + (i * 12347 + 233) % (end - start)
+		let p = src[index]
+		if p >> 24 & 255 > 0 {
+			samples[n] = RGB(p & 255, p >> 8 & 255, p >> 16 & 255)
+			n += 1
+		}
+	}
+	if n == 0 {
+		var k = 0i32
+		for k < count {
+			colors[k] = k * 255 / (count - 1) * 65793
+			k += 1
+		}
+		return 0
+	}
+	Seed(samples, values, n, colors, count)
+	Centroids(samples, n, colors, count, totals)
+	var i = 1i32
+	for i < count {
+		let c = colors[i]
+		var j = i
+		for j > 0 && Luma(c) < Luma(colors[j - 1]) {
+			colors[j] = colors[j - 1]
+			j -= 1
+		}
+		colors[j] = c
+		i += 1
+	}
+	0
+}

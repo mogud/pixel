@@ -1,0 +1,111 @@
+@file:When(BuildTarget.IS_TEST)
+
+import std.testing
+
+@Test
+fun DragIsOneStep(t: ^testing.Test) {
+	let s = New()
+	let before = Read(s, 1)
+	for i in 8..38 {
+		_ = Edit(s, 1, i as I32, false)
+	}
+	t.Equal(Read(s, 70), 0i32)
+	t.Equal(Edit(s, 1, 37, true), 5i32)
+	t.Equal(Read(s, 70), 1i32)
+	t.Equal(Edit(s, 1, 37, true), 0i32)
+	_ = Edit(s, 50, 0, true)
+	t.Equal(Read(s, 1), before)
+	t.Equal(Read(s, 71), 1i32)
+	_ = Edit(s, 51, 0, true)
+	t.Equal(Read(s, 1), 37i32)
+	_ = Edit(s, 1, 40, false)
+	_ = Edit(s, 55, 0, true)
+	t.Equal(Read(s, 1), 37i32)
+}
+
+@Test
+fun HistoryWrapAndBranch(t: ^testing.Test) {
+	let s = New()
+	for i in 1..81 {
+		_ = Edit(s, 4, i as I32, true)
+	}
+	t.Equal(Read(s, 70), 40i32)
+	for _ in 0..45 {
+		_ = Edit(s, 50, 0, true)
+	}
+	t.Equal(Read(s, 4), 40i32)
+	t.Equal(Read(s, 71), 40i32)
+	_ = Edit(s, 51, 0, true)
+	t.Equal(Read(s, 4), 41i32)
+	_ = Edit(s, 2, 77, true)
+	t.Equal(Read(s, 71), 0i32)
+	t.Equal(Edit(s, 51, 0, true), 0i32)
+	_ = Edit(s, 50, 0, true)
+	t.Equal(Read(s, 4), 41i32)
+	t.Equal(Read(s, 2), 14i32)
+}
+
+@Test
+fun FreezeAndEditPalette(t: ^testing.Test) {
+	let s = New()
+	_ = Edit(s, 8, 3, true)
+	SampleColor(s, 0, 0x101010)
+	SampleColor(s, 1, 0x334455)
+	SampleColor(s, 2, 0xffffff)
+	_ = Edit(s, 10, 0x102030, true)
+	t.Equal(Read(s, 7), 8i32)
+	SampleColor(s, 1, 0x777777)
+	t.Equal(Read(s, 11), 0x334455i32)
+	_ = Edit(s, 56, 1, true)
+	t.Equal(Read(s, 11), 0xffffffi32)
+	t.Equal(Read(s, 8), 2i32)
+	_ = Edit(s, 56, 1, true)
+	t.Equal(Read(s, 8), 2i32)
+	_ = Edit(s, 57, 0x44ff99, true)
+	t.Equal(Read(s, 12), 0x44ff99i32)
+	for _ in 0..3 {
+		_ = Edit(s, 50, 0, true)
+	}
+	t.Equal(Read(s, 7), 0i32)
+	t.Equal(Read(s, 11), 0x777777i32)
+}
+
+@Test
+fun EffectsConstrainAndReset(t: ^testing.Test) {
+	let s = New()
+	_ = Edit(s, 3, -180, true)
+	_ = Edit(s, 0, 2, true)
+	_ = Edit(s, 1, 1, true)
+	t.Equal(Read(s, 1), 8i32)
+	t.Equal(Read(s, 3), -100i32)
+	_ = Edit(s, 52, 0, true)
+	t.Equal(Read(s, 0), 2i32)
+	t.Equal(Read(s, 3), 0i32)
+	t.Equal(Read(s, 1), 16i32)
+	_ = Edit(s, 0, 1, true)
+	_ = Edit(s, 7, 7, true)
+	t.Assert(Read(s, 8) >= 2)
+	let steps = Read(s, 70)
+	_ = Edit(s, 60, 2, true)
+	_ = Edit(s, 61, 1200, true)
+	_ = Edit(s, 62, 1, true)
+	t.Equal(Read(s, 61), 1000i32)
+	t.Equal(Read(s, 70), steps)
+}
+
+@Test
+fun CameraKeepsAnchorAndFits(t: ^testing.Test) {
+	let c = New().camera
+	Resize(c, 600.0, 500.0, 1200.0, 800.0, true)
+	t.Equal(Metric(c, 0), 0.5)
+	Zoom(c, 1.0, 100.0, -30.0)
+	t.Equal(Metric(c, 1), -100.0)
+	t.Equal(Metric(c, 2), 30.0)
+	Move(c, 2000.0, 2000.0)
+	t.Equal(Metric(c, 1), 300.0)
+	t.Equal(Metric(c, 2), 150.0)
+	Zoom(c, 0.0, 0.0, 0.0)
+	Resize(c, 900.0, 700.0, 1200.0, 800.0, false)
+	t.Equal(Metric(c, 0), 0.75)
+	t.Equal(Metric(c, 1), 0.0)
+}

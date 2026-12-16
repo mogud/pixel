@@ -1,0 +1,156 @@
+//! 有序抖动、字符点阵、网点与荧光屏。所有尺寸以原图像素为单位。
+@file:Unsafe
+
+fun Bayer(x: I32, y: I32) -> I32 {
+	let a = (x ^ y) & 1
+	let b = (x ^ y) & 2
+	a * 8 + (y & 1) * 4 + b + ((y & 2) >> 1)
+}
+
+// 5×7 等宽点阵，低 5 位是首行。
+fun Glyph(level: I32) -> I64 {
+	match level {
+		0 => 0x0
+		1 => 0x108000000
+		2 => 0x8001000
+		3 => 0x70000
+		4 => 0x84f9080
+		5 => 0x2aefbaa0
+		6 => 0x1d18b800
+		7 => 0x3a318c62e
+		8 => 0x15f52bea
+		9 => 0x3e17ade2e
+		10 => 0x4631aff71
+		11 => 0x3bffdefee
+		_ => 0x7ffffffff
+	}
+}
+
+fun Gradient(f: *Frame, c: I32) -> I32 {
+	let value = Clip(Luma(c) + (f.strength - 50) * 3)
+	return f.palette[(value * (f.count - 1) + 127) / 255]
+}
+
+fun Shade(f: *Frame, c: I32, x: I32, y: I32) -> I32 {
+	if f.mode == 5 && f.count > 1 { return Gradient(f, c) }
+	if f.mode == 0 {
+		let delta = (Bayer(x, y) * 2 - 15) * f.strength / 22
+		return Nearest(f, Offset(c, delta))
+	}
+	Nearest(f, c)
+}
+
+fun Stripe(f: *Frame, c: I32, x: I32, y: I32) -> I32 {
+	let s = f.strength
+	let phase = x % 3
+	let fade = if y % f.size == f.size - 1 { 100 - s * 3 / 4 } else { 100 + s / 6 }
+	let dark = 100 - s / 4
+	let lit = 100 + s / 4
+	let r = if phase == 0 { lit } else { dark }
+	let g = if phase == 1 { lit } else { dark }
+	let b = if phase == 2 { lit } else { dark }
+	RGB(R(c) * r * fade / 10000, G(c) * g * fade / 10000, B(c) * b * fade / 10000)
+}
+
+// CRT 在每个像素上执行，避免重复建立仅有一个像素的采样块。
+fun Monitor(f: *Frame) {
+	let src = f.src
+	let dst = f.dst
+	let width = f.width
+	let height = f.height
+	let mix = f.opacity
+	let adjust = f.bright != 0 || f.contrast != 100 || f.saturation != 100
+	var y = 0i32
+	for y < height {
+		var x = 0i32
+		for x < width {
+			let idx = y * width + x
+			let p = src[idx]
+			let a = p & -16777216i32
+			let original = (p & 255) << 16 | p & 65280 | p >> 16 & 255
+			var c = original
+			if adjust {
+				let l = Luma(c)
+				c = RGB(Tone(f, R(c), l), Tone(f, G(c), l), Tone(f, B(c), l))
+			}
+			if f.count > 0 {
+				c = Nearest(f, c)
+			}
+			c = Stripe(f, c, x, y)
+			if mix < 100 {
+				c = Blend(original, c, mix)
+			}
+			dst[idx] = if a == 0 { p } else { a | R(c) | G(c) << 8 | B(c) << 16 }
+			x += 1
+		}
+		y += 1
+	}
+}
+
+fun Character(glyph: I64, x: I32, y: I32, size: I32) -> Bool {
+	let gx = x * 6 / size
+	let gy = y * 8 / size
+	return gx < 5 && gy < 7 && glyph >> (gy * 5 + gx) as I64 & 1 == 1
+}
+
+fun Dot(x: I32, y: I32, size: I32, radius2: I32) -> Bool {
+	let dx = (x * 2 + 1 - size) * 128 / size
+	let dy = (y * 2 + 1 - size) * 128 / size
+	return dx * dx + dy * dy < radius2
+}
+
+fun Paint(f: *Frame, x: I32, y: I32, right: I32, bottom: I32, raw: I32, quant: I32) {
+	let plain = f.mode < 2 || f.mode == 5
+	let src = f.src
+	let dst = f.dst
+	let width = f.width
+	let mix = f.opacity
+	if plain && mix == 100 {
+		let packed = R(quant) | G(quant) << 8 | B(quant) << 16
+		var v = y
+		for v < bottom {
+			var idx = v * width + x
+			let end = v * width + right
+			for idx < end {
+				let orig = src[idx]
+				let a = orig & -16777216i32
+				dst[idx] = if a == 0 { orig } else { a | packed }
+				idx += 1
+			}
+			v += 1
+		}
+		return
+	}
+	let dark = if f.count > 0 { f.palette[0] } else { 0x141527i32 }
+	let paper = if f.count > 0 { f.palette[f.count - 1] } else { 0xfff1dai32 }
+	let l = Luma(raw)
+	let glyph = Glyph((Clip(l + (f.strength - 50) * 3) * 12 + 127) / 255)
+	let ink = if f.mode == 2 { Blend(quant, paper, 35) } else { Blend(quant, dark, 76) }
+	// 网点覆盖面积与暗度成正比。坐标范围 ±128，256² / (π × 255) 约为 82。
+	let radius2 = (255 - l) * 82 * (f.strength + 20) / 80
+	var row = y
+	for row < bottom {
+		var col = x
+		for col < right {
+			let idx = row * width + col
+			let p = src[idx]
+			let a = p & -16777216i32
+			var color = quant
+			if !plain {
+				if f.mode == 2 {
+					let on = Character(glyph, col - x, row - y, f.size)
+					color = if on { ink } else { dark }
+				} else {
+					color = if Dot(col - x, row - y, f.size, radius2) { ink } else { paper }
+				}
+			}
+			if mix < 100 {
+				let original = RGB(p & 255, p >> 8 & 255, p >> 16 & 255)
+				color = Blend(original, color, mix)
+			}
+			dst[idx] = if a == 0 { p } else { a | R(color) | G(color) << 8 | B(color) << 16 }
+			col += 1
+		}
+		row += 1
+	}
+}

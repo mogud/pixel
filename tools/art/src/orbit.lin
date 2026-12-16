@@ -1,0 +1,152 @@
+//! 星环。按球面法线取光，椭圆环的后半段由行星遮挡。
+import core.math
+
+fun GasGiant(x: F64, y: F64, sky: I64) -> I64 {
+	let dx = x - 802.0
+	let dy = y - 356.0
+	let u = (dx * 0.943 - dy * 0.333) / 276.0
+	let v = (dx * 0.333 + dy * 0.943) / 276.0
+	let r = u * u + v * v
+	var c = sky
+	if r < 1.0 {
+		let z = math.Sqrt(1.0 - r)
+		let light = Smooth(0.47 - u * 0.72 - v * 0.93 - z * 0.31)
+		let latitude = v - z * 0.18 + Fbm(u * 4.0, v * 9.0) * 0.065
+		let band = Noise(latitude * 14.0, 0.1) * 0.78 + Noise(latitude * 50.0, 1.3) * 0.35
+		let surface = Mix(0x39b5ca, 0xbdffe1, band)
+		c = Mix(Mix(0x0b1536, 0x25446c, band * 0.58), surface, light)
+		c = Mix(c, 0xeaffef, (1.0 - Smooth(z * 3.6)) * (light + 0.12))
+		if r > 0.99 {
+			c = Mix(c, 0x70ffc7, 0.27)
+		}
+	} else if r < 1.14 {
+		c = Mix(c, 0x7ffbff, Span(r, 1.14, 1.0) * Span(r, 1.14, 1.0) * 0.34)
+	}
+	if v > 0.0 || r >= 1.0 {
+		let d = math.Sqrt(u * u + v * v * 25.0)
+		if d > 1.18 && d < 2.17 {
+			let density = Noise(d * 44.0, 2.0) * 0.25 + Noise(d * 431.0, 2.0) * 0.25
+			var opacity = if d < 1.47 {
+				0.07
+			} else if d < 1.77 {
+				0.49
+			} else {
+				0.22
+			}
+			if d > 1.76 && d < 1.81 || d > 1.96 && d < 1.98 {
+				opacity = 0.0
+			}
+			if d > 2.095 && d < 2.15 {
+				opacity = 0.0
+			}
+			if d < 1.25 || d > 2.04 {
+				opacity *= 0.52
+			}
+			let ice = Mix(0x5cc1e5, 0xe2ffe6, (d - 1.23) * 0.95 + density)
+			let shade = if u > 0.16 && u < 1.0 && v > 0.0 { 0.39 } else { 1.0 }
+			if opacity > 0.0 {
+				c = Mix(c, ice, (density + opacity) * shade)
+			}
+		}
+	}
+	c
+}
+
+def Art {
+	fun Astronaut(self, x: I64, y: I64) {
+		let ink = 0x0b1934
+		let sun = 0xb5ffe2
+		self.Line(x - 9, y - 48, x - 15, y - 5, 14, ink)
+		self.Line(x + 9, y - 48, x + 17, y - 5, 15, ink)
+		self.Line(x - 14, y - 48, x - 20, y - 9, 3, sun)
+		self.Line(x + 4, y - 38, x + 9, y - 9, 2, 0x448693)
+		self.BoxAt(x - 23, y - 12, 16, 9, ink)
+		self.BoxAt(x + 11, y - 11, 17, 9, ink)
+		self.BoxAt(x - 21, y - 81, 46, 37, ink)
+		self.BoxAt(x - 14, y - 86, 33, 43, 0x215472)
+		self.BoxAt(x - 8, y - 84, 27, 39, ink)
+		self.BoxAt(x - 23, y - 78, 5, 31, sun)
+		self.Line(x + 18, y - 74, x + 36, y - 59, 12, ink)
+		self.Line(x + 36, y - 59, x + 48, y - 71, 10, ink)
+		self.Line(x - 17, y - 74, x - 32, y - 46, 12, 0x1a4059)
+		self.Line(x - 23, y - 74, x - 34, y - 47, 4, sun)
+		self.Line(x + 11, y - 81, x + 38, y - 68, 3, 0xffb55b)
+		self.Ellipse(x, y - 98, 23, 23, ink)
+		self.Ellipse(x - 3, y - 101, 21, 21, sun)
+		self.Ellipse(x, y - 99, 20, 20, 0x1d4e68)
+		self.Ellipse(x + 3, y - 94, 19, 15, ink)
+		self.Ellipse(x + 17, y - 101, 5, 10, 0xf29d46)
+		self.Line(x + 51, y - 155, x + 45, y - 3, 4, ink)
+		self.Line(x + 50, y - 155, x + 44, y - 3, 2, sun)
+		for i in 0..78 {
+			let t = i as F64 / 78.0
+			let v = y - 151 + (math.Sin(t * 6.8) * 4.0 - t * 8.0) as I64
+			self.Line(x + 51 + i, v, x + 50 + i, v + 37 - i / 3, 1, Mix(0xff6133, 0xffb144, t))
+		}
+		self.Glow(x + 18, y - 105, 35, 0xffb75e, 0.55)
+	}
+
+	fun Orbit(self) {
+		for y in 0..H {
+			for x in 0..W {
+				let u = x as F64
+				let v = y as F64
+				let mist = Fbm(u * 0.0021, v * 0.0039 + 0.2)
+				let t = Smooth((v + mist * 300.0 - 290.0) / 680.0)
+				var c = Mix(0x0c102e, 0x08729a, t)
+				c = Mix(c, 0x5efbc1, Smooth((mist * 0.85 + t * 0.65 - 0.7) * 2.2))
+				self.Pixel(x, y, c)
+			}
+		}
+		for _ in 0..1950 {
+			let x = self.Rand(W)
+			let y = self.Rand(790)
+			let blip = self.Rand(200)
+			if blip > 195 {
+				let h = 4 + self.Rand(10)
+				self.Glow(x, y, 23, 0x73ebec, 0.63)
+				self.Line(x - h / 2, y, x + h / 2, y, 1, 0xd9fff7)
+				self.Line(x, y - h, x, y + h, 1, 0x93f8ff)
+			}
+			self.Ellipse(x, y, 1 + blip / 178, 1 + blip / 178, Mix(0x24538c, 0xffffff, self.Random()))
+		}
+		self.Glow(510, 244, 310, 0x60ffce, 0.48)
+		self.Glow(238, 236, 111, 0xffae72, 0.52)
+		self.Ellipse(238, 236, 56, 56, 0xffefaa)
+		self.Ellipse(251, 241, 48, 51, 0xf68e57)
+		self.Ellipse(256, 237, 44, 47, 0x7b4071)
+		for y in 0..765 {
+			for x in 110..W {
+				self.Pixel(x, y, GasGiant(x as F64, y as F64, self.rgb[y * W + x]))
+			}
+		}
+		for k in 0..4 {
+			let base = 595 + 87 * k
+			let color = Mix(0x257a8f, 0x080f27, k as F64 * 0.37)
+			for x in 0..W {
+				let u = x as F64
+				let shift = Fbm(u * 0.005, k as F64 * 17.0)
+				let edge = math.Abs(u - 690.0) / 745.0
+				let h = base + 130 - ((shift + edge) * 170.0) as I64
+				self.BoxAt(x, h, 1, H - h, color)
+				self.BoxAt(x, h, 1, 2 + k, Mix(0x286590, 0x7affea, shift * 0.6))
+			}
+		}
+		for x in 0..W {
+			let u = x as F64
+			let rock = Fbm(u * 0.024, 2.4)
+			let rise = Smooth((u - 124.0) / 370.0) - Smooth((u - 500.0) / 322.0)
+			let top = 890 - (rise * 173.0 + rock * 68.0) as I64
+			self.BoxAt(x, top, 1, H - top, 0x070f22)
+			self.BoxAt(x, top, 1, 6, 0x226674)
+			self.BoxAt(x, top + 6, 1, (rock * rock * 93.0) as I64, 0x0f2340)
+		}
+		self.Astronaut(512, 707)
+		for _ in 0..350 {
+			let x = self.Rand(W)
+			let y = 844 + self.Rand(125)
+			let h = self.Rand(19)
+			self.Ellipse(x, y, h * 2, h, Mix(0x061129, 0x154158, self.Random() * 0.44))
+		}
+	}
+}

@@ -1,0 +1,7 @@
+.lin/
+web/build/
+*.exe
+*.out
+*.ppm
+node_modules/
+.DS_Store

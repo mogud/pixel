@@ -1,0 +1,59 @@
+//! 内置色板按照暗部到亮部排列。0 为自动提取，7 为保留原色，8 为自定义。
+
+internal fun PaletteSize(id: I32) -> I32 {
+	match id {
+		0 => 16
+		1 => 16
+		2 => 8
+		5 => 8
+		3 => 4
+		4 => 5
+		6 => 2
+		_ => 0
+	}
+}
+
+internal fun PresetColor(id: I32, index: I32) -> I32 {
+	if index < 0 || index >= PaletteSize(id) { return 0 }
+	match id {
+		1 => {
+			let c: Array[I32, 16] = [0x11122f, 0x27204f, 0x463170, 0x534c92, 0x824276, 0x785bad, 0x985d8c, 0x9c78ce, 0xcd70a3, 0xeb726b, 0xf992a6, 0xff9d71, 0xffbd72, 0xffd786, 0xffefa1, 0xfffad4]
+			c[index]
+		}
+		2 => {
+			let c: Array[I32, 8] = [0x090f24, 0x1a2956, 0x264c95, 0x097995, 0x20b6c1, 0x5eeabe, 0xbaffc0, 0xf1ffe5]
+			c[index]
+		}
+		3 => {
+			let c: Array[I32, 4] = [0x142f32, 0x35634e, 0x8aaf64, 0xe1f89d]
+			c[index]
+		}
+		4 => {
+			let c: Array[I32, 5] = [0x181a26, 0x42434f, 0x787982, 0xb1b2b1, 0xf8f3e5]
+			c[index]
+		}
+		5 => {
+			let c: Array[I32, 8] = [0x12112d, 0x3b226e, 0x74329a, 0xbc3880, 0xec5d68, 0xff974e, 0xffcd69, 0xfff7bb]
+			c[index]
+		}
+		6 => if index == 0 { 0x1b2a79 } else { 0xffdc93 }
+		_ => 0
+	}
+}
+
+fun WithPalette(current: Settings, id: I32) -> Settings {
+	if id == 7 && (current.mode == 1 || current.mode == 5) { return current }
+	var s = current
+	s.palette = id
+	if id == 8 {
+		s.count = Clamp(current.count, 2, 32)
+		return s
+	}
+	s.count = PaletteSize(id)
+	if id != 0 {
+		for i in 0..s.count as I64 {
+			s.colors[i] = PresetColor(id, i as I32)
+		}
+	}
+	s
+}

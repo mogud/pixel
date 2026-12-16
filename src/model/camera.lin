@@ -1,0 +1,66 @@
+//! 以视口中心为原点，zoom 是 CSS 像素与文档像素的比值。
+import core.math
+
+internal struct Camera {
+	width: F64 = 1.0
+	height: F64 = 1.0
+	docW: F64 = 1.0
+	docH: F64 = 1.0
+	fit: F64 = 1.0
+	zoom: F64 = 1.0
+	dx: F64 = 0.0
+	dy: F64 = 0.0
+	autoFit: Bool = true
+}
+
+fun Limit(offset: F64, image: F64, space: F64) -> F64 {
+	let max = if image > space { (image - space) * 0.5 } else { 0.0 }
+	math.Clamp(offset, -max, max)
+}
+
+internal fun Move(c: ^Camera, dx: F64, dy: F64) {
+	c.dx = Limit(c.dx + dx, c.docW * c.zoom, c.width)
+	c.dy = Limit(c.dy + dy, c.docH * c.zoom, c.height)
+}
+
+internal fun Zoom(c: ^Camera, target: F64, x: F64, y: F64) {
+	if target <= 0.0 {
+		c.autoFit = true
+		c.zoom = c.fit
+		c.dx = 0.0
+		c.dy = 0.0
+		return
+	}
+	c.autoFit = false
+	let next = math.Clamp(target, if c.fit < 0.05 { c.fit } else { 0.05 }, 32.0)
+	let ratio = next / c.zoom
+	c.dx = x + (c.dx - x) * ratio
+	c.dy = y + (c.dy - y) * ratio
+	c.zoom = next
+	Move(c, 0.0, 0.0)
+}
+
+internal fun Resize(c: ^Camera, w: F64, h: F64, docW: F64, docH: F64, reset: Bool) {
+	if w < 1.0 || h < 1.0 || docW < 1.0 || docH < 1.0 { return }
+	c.width = w
+	c.height = h
+	c.docW = docW
+	c.docH = docH
+	let x = w / docW
+	let y = h / docH
+	c.fit = math.Clamp(if x < y { x } else { y }, 0.0001, 16.0)
+	if reset || c.autoFit {
+		Zoom(c, 0.0, 0.0, 0.0)
+	} else {
+		Move(c, 0.0, 0.0)
+	}
+}
+
+internal fun Metric(c: ^Camera, id: I32) -> F64 {
+	match id {
+		0 => c.zoom
+		1 => c.dx
+		2 => c.dy
+		_ => c.fit
+	}
+}

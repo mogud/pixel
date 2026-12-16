@@ -1,0 +1,135 @@
+//! 山间缆车。远山、山坡与花草按深度分层绘制。
+import core.math
+
+fun Cable(x: I64) -> I64 {
+	39 + x * 17 / 100 - x * x / 23000
+}
+
+def Art {
+	fun CableCar(self, x: I64, s: I64) {
+		let w = s
+		let h = s * 7 / 10
+		let y = Cable(x) + s / 2
+		let ink = 0x183042
+		self.Line(x - w / 7, Cable(x - w / 7), x + w / 7, Cable(x + w / 7), 7, ink)
+		self.Line(x, Cable(x), x - w / 12, y - h / 4, 8, ink)
+		self.Line(x - w / 12, y - h / 4, x + w / 11, y, 9, ink)
+		self.Line(x + w / 11, y, x + w / 11, y + h / 3, 9, ink)
+		self.Ellipse(x, y + h / 3, w / 2, h / 2, 0x8d1f2c)
+		self.BoxAt(x - w / 2, y, w, h * 2 / 3, 0xb9272a)
+		self.Ellipse(x - w / 12, y + h / 3, w * 5 / 12, h / 2, 0xff4228)
+		self.BoxAt(x - w / 2, y, w * 5 / 6, h * 2 / 3, 0xff5537)
+		self.BoxAt(x - w / 2, y - h / 16, w, h / 12, ink)
+		self.BoxAt(x - w / 2 + w / 13, y - h / 9, w * 5 / 6, h / 15, 0xfff4d3)
+		self.Ellipse(x - w * 5 / 12, y + h / 4, w / 11, h / 6, 0xffb882)
+		self.BoxAt(x - w / 2, y + h / 12, w, h * 5 / 12, ink)
+		self.BoxAt(x - w / 2 + w / 22, y + h / 10, w * 68 / 100, h / 3, 0x39717f)
+		self.BoxAt(x - w / 2 + w / 22, y + h / 10, w * 68 / 100, h / 7, 0x77c8ce)
+		self.BoxAt(x - w / 2 + w / 22, y + h / 10, w / 25, h / 3, 0xfff4cf)
+		self.BoxAt(x + w / 3, y + h / 10, w / 10, h / 3, 0x396579)
+		for i in 1..4 {
+			self.BoxAt(x - w / 2 + w * i / 5, y + h / 12, w / 38, h * 5 / 12, ink)
+		}
+		self.BoxAt(x - w / 2, y + h / 2, w * 4 / 5, h / 18, 0xffffc8)
+		self.BoxAt(x - w / 4, y + h * 3 / 4, w / 2, h / 10, ink)
+		self.BoxAt(x + w / 4, y, w / 28, h * 2 / 3, 0xda3024)
+		self.Ellipse(x - w / 7, y + h * 5 / 8, w / 30, w / 30, 0xffedbe)
+		self.Glow(x - w / 2, y - h / 18, w * 2 / 5, 0xffff9a, 0.35)
+	}
+
+	fun Alpine(self) {
+		for x in 0..W {
+			let u = x as F64
+			for y in 0..678 {
+				let v = y as F64
+				let air = Span(v, 0.0, 526.0)
+				var c = Mix(0x1380d8, 0xd3fff2, air)
+				let clouds = Fbm(u / 280.0 + 2.0, v / 193.0)
+				let edge = clouds * 0.97 + air * 0.37
+				let cloud = Mix(0xe3fafa, 0xffffeb, Smooth((edge - 0.71) * 11.0))
+				c = Mix(c, cloud, Smooth((edge - 0.68) * 23.0))
+				self.Pixel(x, y, c)
+			}
+			for layer in 0..2 {
+				let f = layer as F64
+				let peak = 655.0 + f * 185.0
+				let shift = math.Abs(u - peak)
+				let ridge = Fbm(u * 0.011, f * 20.0 + 2.0)
+				let edge = 169.0 + shift * 0.49 + f * 143.0 + ridge * 160.0
+				for y in edge as I64..683 {
+					let v = y as F64
+					let curve = (u - peak) / (v - 180.0)
+					let cliff = Fbm(curve * 12.0, v / 115.0)
+					let snow = Smooth((391.0 - v + ridge * 58.0 + cliff * 175.0 - shift * 0.32 - f * 159.0) / 17.0)
+					let side = u > peak + (v - 195.0) * (cliff - 0.39) * 1.56
+					let gray = Mix(0x3c799e, 0x82bed2, cliff)
+					let color = if side { Mix(gray, 0xb4e9eb, snow) } else { Mix(0x75b2b3, 0xfffff5, snow) }
+					self.Pixel(x, y, Mix(color, 0xadf7e6, Smooth((v - 387.0) / 420.0)))
+				}
+			}
+			for k in 0..4 {
+				let t = k as F64
+				let turn = if k % 2 == 0 { u } else { 1440.0 - u }
+				let ridge = Fbm(u / 222.0, t + 4.0)
+				let top = 370.0 + 78.0 * t + turn * 0.196 + ridge * 110.0
+				let col = Mix(0x31a693, 0x06434e, t * 0.3)
+				let c = Mix(col, 0xa2d883, Smooth((ridge - 0.44) * 3.0) * (0.2 + t * 0.01))
+				self.BoxAt(x, top as I64, 1, 770, c)
+			}
+		}
+		self.Glow(165, 130, 470, 0xffffbc, 0.37)
+		for x in 0..W {
+			self.BoxAt(x, Cable(x), 1, 5, 0x143545)
+			self.BoxAt(x, Cable(x) - 25, 1, 3, 0x143545)
+		}
+		self.CableCar(158, 99)
+		self.CableCar(1104, 264)
+		for j in 0..65 {
+			let x = self.Rand(715)
+			let y = 641 + x / 4 + self.Rand(66)
+			self.Pine(x, y, 48 + self.Rand(87), Mix(0x123e42, 0x358254, self.Random()))
+		}
+		for x in 0..780 {
+			let u = x as F64
+			let top = 668 + ((u - 485.0) * (u - 485.0) / 1570.0 + Fbm(u / 99.0, 1.4) * 21.0) as I64
+			for y in top..840 {
+				let f = Fbm(u / 30.0, y as F64 / 7.0)
+				self.BoxAt(x, y, 1, 1, Mix(0x398e3e, 0xacd345, f))
+			}
+		}
+		for i in 0..4 {
+			self.Cottage(252 + i * 98, 724 - 10 * i, 65 + self.Rand(37))
+		}
+		for x in 0..W {
+			let u = x as F64
+			let pos = 667.0 + math.Sin(0.0034 * u) * 73.0 + Fbm(u * 0.0031, 0.1) * 81.0
+			for y in pos as I64..H {
+				let v = y as F64
+				let leaf = Fbm(u * 0.04, v * 0.13)
+				let f = Smooth((v - pos) / 175.0)
+				let color = Mix(0x408f32, 0xb6e44b, leaf)
+				self.Pixel(x, y, Mix(color, 0x164c2c, f * 0.5 + leaf * 0.05))
+			}
+		}
+		for x in 0..5 {
+			self.Pine(1150 + x * 70, 667 - x * 4, 116 + x * 29, 0x133831)
+		}
+		for i in 0..2200 {
+			let x = self.Rand(W)
+			let u = x as F64
+			let pos = 667.0 + math.Sin(0.0034 * u) * 73.0 + Fbm(u * 0.0031, 0.1) * 81.0
+			let y = pos as I64 + ((960.0 - pos) * i as F64 / 2199.0) as I64
+			let size = 1 + (self.Random() * (i * i) as F64 * 15.0 / 4840000.0) as I64
+			let stem = Mix(0x205e39, 0xceed43, self.Random())
+			self.Line(x, y, x - 5, y + size * 4, 1 + size / 5, stem)
+			if self.Rand(6) == 0 {
+				let white = if self.Rand(3) == 0 { 0xffce25 } else { 0xffffde }
+				for j in 0..8 {
+					let a = j as F64 * TAU / 8.0
+					self.Ellipse(x + (math.Cos(a) * size as F64) as I64, y + (0.68 * math.Sin(a) * size as F64) as I64, size / 2 + 1, size / 3 + 1, white)
+				}
+				self.Ellipse(x, y, size / 2 + 1, size / 3 + 1, 0xf39226)
+			}
+		}
+	}
+}

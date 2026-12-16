@@ -1,0 +1,166 @@
+//! 黄昏，灯塔与落日。源图先以连续色阶绘制，再交给两种浏览器内核。
+import core.math
+
+fun Sunset(x: F64, y: F64) -> I64 {
+	let dx = x - 499.0
+	let dy = y - 442.0
+	let d = math.Sqrt(dx * dx + dy * dy)
+	let light = Smooth(1.0 - d / 680.0)
+	var col = if y < 170.0 {
+		Mix(0x252865, 0x7857bd, y / 170.0)
+	} else if y < 355.0 {
+		Mix(0x7857bd, 0xff839f, Span(y, 170.0, 355.0))
+	} else {
+		Mix(0xff839f, 0xffcd86, Span(y, 355.0, 585.0))
+	}
+	col = Mix(col, 0xffaf6a, light * 0.86)
+	// 沿海积云的外轮廓和向光边缘。
+	let field = Fbm(x / 243.0 + 4.0, y / 112.0 + 7.0)
+	let high = Fbm(x / 82.0 + 20.0, y / 41.0 + 2.0)
+	let value = field + high * 0.146 + math.Abs(dx) / 3600.0 - light * 0.15
+	if value > 0.668 && y < 554.0 {
+		let t = Span(y, 100.0, 540.0)
+		let shadow = Mix(0x533d93, 0xe96a96, t)
+		let rim = Mix(0xff769a, 0xffd583, Span(y, 110.0, 351.0))
+		let b = Mix(rim, shadow, Smooth((value - 0.69) * 7.4))
+		col = Mix(col, b, Smooth((value - 0.668) * 43.0))
+	}
+	let stripe = Fbm(x / 219.0, y / 13.0 + 11.0)
+	col = Mix(col, 0xffbc91, Span(stripe, 0.62, 0.83) * 0.7 * Smooth(y / 200.0))
+	if d < 258.0 {
+		col = Mix(col, 0xffdd79, Smooth(1.0 - d / 258.0))
+	}
+	if d < 114.0 {
+		col = Mix(0xfffcd7, 0xffeda1, Span(y, 344.0, 555.0))
+		if y > 486.0 && stripe > 0.53 {
+			col = Mix(col, 0xff904b, 0.75)
+		}
+	}
+	col
+}
+
+def Art {
+	fun Gulls(self, x: I64, y: I64, size: I64, ink: I64) {
+		self.Line(x - size, y - size / 3, x - size / 2, y - size / 3, 2, ink)
+		self.Line(x - size / 2, y - size / 3, x, y, 3, ink)
+		self.Line(x, y, x + size / 2, y - size / 2, 3, ink)
+		self.Line(x + size / 2, y - size / 2, x + size, y - size / 2, 2, ink)
+	}
+
+	fun SunsetSky(self) {
+		for y in 0..585 {
+			for x in 0..W {
+				self.Pixel(x, y, Sunset(x as F64, y as F64))
+			}
+		}
+		for _ in 0..125 {
+			let x = self.Rand(W)
+			let y = self.Rand(225)
+			let r = if self.Random() < 0.1 { 2 } else { 1 }
+			self.Glow(x, y, r * 4, 0xffafcc, 0.49)
+			self.BoxAt(x, y, r, r, 0xffe4cc)
+		}
+		self.Gulls(630, 309, 18, 0x412853)
+		self.Gulls(681, 283, 12, 0x412853)
+		self.Gulls(695, 343, 10, 0x412853)
+		self.Gulls(589, 267, 8, 0x4b2f58)
+		self.Gulls(318, 399, 12, 0x412853)
+		self.Gulls(267, 414, 9, 0x51356b)
+	}
+
+	fun Mountains(self) {
+		for layer in 0..4 {
+			let c = match layer {
+				0 => 0xad659c
+				1 => 0x82549e
+				2 => 0x5a4585
+				_ => 0x383764
+			}
+			for x in 0..W {
+				let u = x as F64
+				let ridge = Fbm(u / (158.0 - layer as F64 * 24.0), 17.0 * layer as F64 + 0.3)
+				let far = Smooth(math.Abs(u - 513.0) / 722.0)
+				let drop = Smooth(1.0 - math.Abs(u - 520.0) / 344.0)
+				var top = 528.0 + layer as F64 * 21.0 - (far * 180.0 + 15.0) * (ridge + 0.28) + drop * layer as F64 * 18.0
+				let point = math.Abs(u - 877.0)
+				if layer == 0 {
+					top = math.Min(top, 282.0 + point * 0.65 + 40.0 * (ridge - 0.54))
+				}
+				for y in top as I64..585 {
+					let v = y as F64
+					let base = Mix(c, 0xffad81, Smooth(1.0 - math.Abs(u - 500.0) / 430.0) * 0.63)
+					var shade = Mix(base, 0xffae9b, Span(v, top * 0.36 + 268.0, 595.0) * 0.26)
+					if layer == 0 && point < 350.0 && v < 540.0 {
+						let skyShade = shade
+						let slope = (u - 877.0) / (v - 259.0)
+						let stripe = Noise(16.0 * slope + 16.0, v / 75.0)
+						let stratum = Fbm(u / 44.0 + v / 54.0, v / 89.0)
+						if slope < -0.1 || stripe > 0.66 {
+							shade = Mix(shade, 0xff9182, 0.4 * stratum + 0.12)
+						}
+						if v < 387.0 + 35.0 * stripe - 68.0 * stratum + math.Abs(slope) * 17.0 {
+							shade = Mix(0xffcfaa, 0xcb7caa, Smooth(slope + 0.57) + 0.49 * stripe - 0.17)
+						}
+						shade = Mix(shade, skyShade, Smooth(Span(v, 444.0, 540.0)))
+					}
+					self.Pixel(x, y, shade)
+				}
+			}
+		}
+	}
+
+	fun Water(self) {
+		for y in 585..H {
+			let t = Span(y as F64, 585.0, 908.0)
+			let sky = Mix(0xff9e97, 0x6847a2, Smooth(t * 3.0))
+			let base = Mix(sky, 0x233561, Smooth(t * 1.08))
+			let offset = Hash(47, y)
+			for x in 0..W {
+				let u = x as F64
+				let v = y as F64
+				let waves = Noise(u / (27.0 + t * 59.0), v / (1.4 + t * 5.0))
+				let d = math.Abs(u - 498.0 + offset * 47.0 - 23.0)
+				let gleam = Smooth(1.0 - d / (252.0 + 163.0 * t))
+				var col = Mix(base, 0x51429b, math.Abs(u - 506.0) / 654.0)
+				col = Mix(col, 0xe567a1, (waves * 0.56 + 0.12) * (1.0 - t * 0.57))
+				col = Mix(col, 0xff874a, gleam * (1.04 - t * 0.39))
+				if waves + gleam * 0.45 + offset * 0.11 > 0.97 {
+					col = Mix(0xf197b5, 0xffed93, gleam * 1.25)
+				}
+				self.Pixel(x, y, col)
+			}
+		}
+		for _ in 0..640 {
+			let dx = self.Random() * 2.0 - 1.0
+			let y = 585 + self.Rand(311)
+			let x = 493 + (dx * dx * dx * (139.0 + (y - 585) as F64 * 0.55)) as I64
+			let w = 2 + self.Rand(29)
+			self.BoxAt(x - w / 2, y, w, 1 + self.Rand(4), Mix(0xffad62, 0xfff3b4, self.Random()))
+		}
+	}
+
+	fun Sail(self, x: I64, y: I64, s: I64) {
+		let ink = 0x322451
+		self.BoxAt(x - 2, y - s, 3, s, ink)
+		for i in 0..s - 11 {
+			let w = i * 4 / 9
+			self.BoxAt(x - 3 - w, y - s + i + 4, w, 1, 0xffddbb)
+			self.BoxAt(x + 3, y - s + i + 4, w * 2 / 3, 1, 0xad6272)
+		}
+		for j in 0..s / 9 {
+			self.BoxAt(x - s / 2 + j, y + j, s - j * 2, 1, ink)
+		}
+		for i in 0..10 {
+			self.BoxAt(x - self.Rand(s / 2), y + s / 9 + i * 4, self.Rand(s / 2), 2, 0x9b507c)
+		}
+	}
+
+	fun Coast(self) {
+		self.SunsetSky()
+		self.Mountains()
+		self.Water()
+		self.Sail(404, 713, 80)
+		self.Sail(666, 634, 40)
+		self.Headland()
+	}
+}

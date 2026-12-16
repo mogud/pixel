@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#191a20">
+  <meta name="description" content="用 Lin 构建的浏览器像素艺术工作台。图片在本机处理，可切换 JavaScript 与 WebAssembly 内核，实时比较效果并导出 PNG。">
+  <title>Pixel Studio · Lin 像素工作室</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/pixel.svg">
+  <link rel="stylesheet" href="./studio.css">
+  <link rel="stylesheet" href="./responsive.css">
+  <link rel="modulepreload" href="./build/studio.mjs">
+  <link rel="preload" href="./assets/coast.webp" as="image">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body data-panel="effects">
+  <header class="topbar">
+    <div class="brand">
+      <img width="30" height="30" alt="" src="./assets/pixel.svg">
+      <h1>Pixel Studio</h1>
+      <button class="build-label" data-code title="查看当前效果的 Lin 源码" aria-label="查看 Lin 源码">Lin</button>
+    </div>
+    <div class="file-tools">
+      <button id="open" class="button file" title="打开本机图片 (Ctrl O)" aria-label="打开图片"><i data-icon="folder"></i><span>打开图片</span></button>
+      <input id="picker" hidden type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif,image/bmp">
+      <span class="separator"></span>
+      <button id="undo" class="icon" disabled title="撤销 (Ctrl Z)" aria-label="撤销"><i data-icon="undo"></i></button>
+      <button id="redo" class="icon" disabled title="重做 (Ctrl Shift Z)" aria-label="重做"><i data-icon="redo"></i></button>
+    </div>
+    <div class="doc"><i data-icon="image"></i><span id="filename"></span></div>
+    <div class="app-tools">
+      <a class="icon repo" aria-label="在 GitHub 查看源码" title="在 GitHub 查看源码" href="https://github.com/mogud/pixel" target="_blank" rel="noopener"><i data-icon="github"></i></a>
+      <span class="separator"></span>
+      <div class="menu-host">
+        <button id="engine" aria-label="选择运行引擎" aria-expanded="false" aria-controls="engine-list" class="button engine">
+          <span class="led"></span><span id="engine-name">WebAssembly</span><i data-icon="down"></i>
+        </button>
+        <div id="engine-list" class="menu" hidden>
+          <h3>像素处理引擎</h3>
+          <button data-engine="0"><span class="led"></span>WebAssembly<i data-icon="check"></i></button>
+          <button data-engine="1"><span class="led yellow"></span>JavaScript<i data-icon="check"></i></button>
+          <hr>
+          <button data-bench><i data-icon="chart"></i>性能对比</button>
+          <button data-code><i data-icon="code"></i>查看 Lin 源码</button>
+          <button data-storage><i data-icon="save"></i>本地草稿</button>
+          <button data-help><i data-icon="keyboard"></i>使用帮助</button>
+          <a class="mobile" href="https://github.com/mogud/pixel" target="_blank" rel="noopener"><i data-icon="github"></i>GitHub 源码</a>
+        </div>
+      </div>
+      <button id="export" class="button primary" disabled title="导出效果图 (Ctrl S)" aria-label="导出 PNG"><i data-icon="download"></i><span>导出<span class="format"> PNG</span></span></button>
+    </div>
+  </header>
+  <main>
+    <aside class="library" aria-label="素材与效果">
+      <section id="effects">
+        <h2><i data-icon="layers"></i>效果库</h2>
+        <div class="tiles" id="modes"></div>
+      </section>
+      <section id="examples">
+        <h2><i data-icon="image"></i>示例图片</h2>
+        <div class="tiles" id="samples"></div>
+      </section>
+      <button class="hint" id="file-hint"><i data-icon="upload"></i>拖入或粘贴图片</button>
+    </aside>
+    <section class="stage" aria-label="工作画布">
+      <div class="view-tools">
+        <div class="views toolbar" aria-label="预览方式">
+          <button data-view="1" title="查看原图 (按住空格)"><i data-icon="image"></i>原图</button>
+          <button data-view="0" title="查看效果"><i data-icon="sparkle"></i>效果</button>
+          <button data-view="2" title="拖动分隔线对比 (C)"><i data-icon="split"></i>对比</button>
+        </div>
+        <button id="focus" class="icon" title="隐藏侧栏 (F)" aria-label="隐藏侧栏"><i data-icon="expand"></i></button>
+      </div>
+      <div id="viewport" tabindex="0" aria-label="画布，可用滚轮缩放、拖动平移">
+        <div id="art" hidden>
+          <canvas id="source" aria-label="原始图片"></canvas>
+          <canvas id="output" aria-label="处理后的图片"></canvas>
+        </div>
+        <div id="compare" hidden>
+          <span class="before">原图</span><span class="after">效果</span>
+          <div tabindex="0" id="divider" role="slider" aria-label="原图与效果分界" aria-valuemin="0" aria-valuemax="100">
+            <span><i data-icon="drag"></i></span>
+          </div>
+        </div>
+        <div id="waiting" role="status"><span class="spinner"></span>正在启动 Lin…</div>
+      </div>
+      <div class="zoom-tools">
+        <div class="toolbar zoom">
+          <button id="minus" class="icon" title="缩小 (-)" aria-label="缩小"><i data-icon="minus"></i></button>
+          <button id="percent" title="实际像素 (1)" aria-label="切换到实际像素">100%</button>
+          <button id="plus" class="icon" title="放大 (+)" aria-label="放大"><i data-icon="plus"></i></button>
+          <span class="separator"></span>
+          <button id="fit" class="icon" title="适合画布 (0)" aria-label="适合画布"><i data-icon="fit"></i></button>
+        </div>
+        <div class="work" hidden><span class="spinner"></span>处理中</div>
+      </div>
+    </section>
+    <aside class="inspector" aria-label="效果与色彩调整">
+      <section class="effect-settings">
+        <div class="section-head">
+          <h2><i data-icon="pixels"></i><span id="mode-name">像素化</span></h2>
+          <button id="reset" class="icon" title="恢复当前效果的默认参数" aria-label="重置当前效果"><i data-icon="reset"></i></button>
+        </div>
+        <div id="controls" class="controls"></div>
+      </section>
+      <section class="palette-settings">
+        <div class="section-head">
+          <h2><i data-icon="palette"></i>调色板</h2>
+          <button class="icon" id="add-color" title="添加颜色" aria-label="添加颜色"><i data-icon="plus"></i></button>
+        </div>
+        <div class="menu-host">
+          <button id="palette" class="select" aria-expanded="false" aria-controls="palette-list">
+            <i data-icon="pipette"></i><span id="palette-name">自动取色</span><i data-icon="down"></i>
+          </button>
+          <div class="menu" id="palette-list" hidden></div>
+        </div>
+        <div id="count-control" class="controls"></div>
+        <div id="swatches" aria-label="点击颜色进行编辑"></div>
+        <span class="no-palette" hidden>使用原图的颜色</span>
+      </section>
+      <section class="tone-settings">
+        <div class="section-head">
+          <h2><i data-icon="sliders"></i>色彩调整</h2>
+          <button id="tone-reset" class="icon" title="重置色彩调整" aria-label="重置色彩调整"><i data-icon="reset"></i></button>
+        </div>
+        <div id="tone" class="controls"></div>
+      </section>
+    </aside>
+    <nav class="mobile" aria-label="编辑面板">
+      <button data-panel="effects"><i data-icon="layers"></i>效果</button>
+      <button data-panel="controls"><i data-icon="sliders"></i>调整</button>
+      <button data-panel="examples"><i data-icon="image"></i>示例</button>
+      <button data-bench><i data-icon="chart"></i>性能</button>
+    </nav>
+  </main>
+  <footer>
+    <button class="saved" data-storage><i data-icon="cloud"></i><span id="save-status">本地草稿</span></button>
+    <div class="metadata">
+      <span><i data-icon="size"></i><span id="dimensions">—</span></span>
+      <span class="separator"></span>
+      <span><i data-icon="timer"></i><span id="timing">—</span></span>
+      <button class="bench-button" data-bench><i data-icon="chart"></i>性能对比</button>
+    </div>
+    <div class="footer-links">
+      <button data-code title="查看当前效果的 Lin 源码"><i data-icon="code"></i>Lin 0.10.0</button>
+      <span class="separator"></span>
+      <button data-help title="使用帮助 (?)"><i data-icon="keyboard"></i>快捷键</button>
+    </div>
+  </footer>
+  <div id="drop" hidden><div><i data-icon="upload"></i><strong>松开以打开图片</strong><span>图片只在本机处理</span></div></div>
+  <div role="status" id="toast" hidden></div>
+  <noscript>请启用 JavaScript 以运行 Lin Pixel Studio。</noscript>
+  <dialog id="color-dialog" aria-labelledby="color-title">
+    <div class="dialog-head">
+      <h2 id="color-title">编辑颜色</h2>
+      <button data-close aria-label="取消" class="icon"><i data-icon="close"></i></button>
+    </div>
+    <form id="color-form">
+      <div class="color-fields">
+        <input aria-label="选择颜色" id="picker-color" type="color" value="#b7a3ff">
+        <label>HEX <input aria-label="十六进制颜色" id="hex" type="text" pattern="#?[0-9a-fA-F]{6}" maxlength="7" required autocomplete="off" spellcheck="false"></label>
+      </div>
+      <div class="dialog-bottom">
+        <button type="button" id="remove-color" class="icon danger" aria-label="移除颜色" title="移除颜色"><i data-icon="trash"></i></button>
+        <button type="button" class="button" data-close>取消</button>
+        <button type="submit" class="button primary">应用</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="benchmark" aria-labelledby="bench-title">
+    <div class="dialog-head">
+      <h2 id="bench-title"><i data-icon="chart"></i>性能对比</h2>
+      <button data-close aria-label="关闭" class="icon"><i data-icon="close"></i></button>
+    </div>
+    <p>同一份 Lin 像素内核，分别编译为 WebAssembly 和 JavaScript，在当前设备上实测。</p>
+    <div class="bench-sample">
+      <canvas id="bench-preview"></canvas>
+      <div><strong id="bench-mode"></strong><span id="bench-size"></span></div>
+      <span id="bench-speed"></span>
+    </div>
+    <div id="bench-results" aria-live="polite"></div>
+    <div id="bench-check" role="status"></div>
+    <p class="fine">使用当前参数和等比例测试图，长边最多 512 px。每个内核预热 1 次，交替运行 5 轮，取耗时中位数。只计滤镜计算，取色、传输、绘制和编译不计时。体积为未压缩内核文件大小。</p>
+    <div class="dialog-bottom">
+      <a class="source-link" href="https://github.com/mogud/pixel/tree/main/engine/src" rel="noopener" target="_blank"><i data-icon="code"></i>内核源码</a>
+      <button class="button primary" id="again"><i data-icon="reset"></i>重新测试</button>
+    </div>
+  </dialog>
+  <dialog id="code-dialog" aria-labelledby="code-title">
+    <div class="dialog-head">
+      <h2 id="code-title"><i data-icon="code"></i>Lin 源码</h2>
+      <button data-close aria-label="关闭" class="icon"><i data-icon="close"></i></button>
+    </div>
+    <div class="toolbar code-tabs">
+      <button id="filter-code">当前效果</button>
+      <button id="controller-code">界面状态</button>
+      <button id="kernel-code">像素接口</button>
+    </div>
+    <p id="explain"></p>
+    <div class="code-card">
+      <div class="code-path"><strong id="source-file"></strong><span id="module-name"></span></div>
+      <pre tabindex="0"><code id="snippet"></code></pre>
+    </div>
+    <p class="fine">在项目根目录编译</p>
+    <code id="build-commands"></code>
+    <div class="dialog-bottom">
+      <a class="source-link" href="https://github.com/mogud/lin/releases/tag/0.10.0" rel="noopener" target="_blank">Lin 0.10.0</a>
+      <a id="open-source" class="button" href="https://github.com/mogud/pixel" rel="noopener" target="_blank"><i data-icon="github"></i>查看完整源码</a>
+    </div>
+  </dialog>
+  <dialog id="shortcuts" aria-labelledby="help-title">
+    <div class="dialog-head">
+      <h2 id="help-title"><i data-icon="keyboard"></i>使用帮助</h2>
+      <button data-close aria-label="关闭" class="icon"><i data-icon="close"></i></button>
+    </div>
+    <p>选择一张示例，或拖入、粘贴本机图片。滚轮或双指缩放，放大后拖动画布可平移。点击调色板中的色块可以改色。</p>
+    <dl>
+      <dt>打开图片</dt><dd><kbd>Ctrl</kbd><kbd>O</kbd></dd>
+      <dt>导出 PNG</dt><dd><kbd>Ctrl</kbd><kbd>S</kbd></dd>
+      <dt>撤销 / 重做</dt><dd><kbd>Ctrl</kbd><kbd>Z</kbd><span>/</span><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>Z</kbd></dd>
+      <dt>按住看原图</dt><dd><kbd>空格</kbd></dd>
+      <dt>切换对比</dt><dd><kbd>C</kbd></dd>
+      <dt>缩小 / 放大</dt><dd><kbd>−</kbd><kbd>+</kbd></dd>
+      <dt>适合画布 / 实际像素</dt><dd><kbd>0</kbd><kbd>1</kbd></dd>
+      <dt>隐藏侧栏</dt><dd><kbd>F</kbd></dd>
+      <dt>使用帮助</dt><dd><kbd>?</kbd></dd>
+    </dl>
+    <p class="fine">macOS 请用 ⌘ 替代 Ctrl。支持 PNG、JPEG、WebP、GIF、AVIF 和 BMP，动画只取静态帧。长边超过 4096 px 或面积超过 800 万像素时会等比例缩小。</p>
+  </dialog>
+  <dialog id="storage" aria-labelledby="store-title">
+    <div class="dialog-head">
+      <h2 id="store-title"><i data-icon="save"></i>本地草稿</h2>
+      <button data-close aria-label="关闭" class="icon"><i data-icon="close"></i></button>
+    </div>
+    <p>图片只在这台设备上处理。自动保存开启时，当前图片、参数和引擎选择会保留在此浏览器中，下次访问可继续编辑。</p>
+    <label class="autosave">自动保存最近一张图<input type="checkbox" role="switch" id="autosave" checked></label>
+    <p class="fine">打开另一张图片会覆盖上一次的草稿。关闭自动保存将清除已保存的草稿，当前画布仍可继续使用。清除浏览器数据也会移除草稿。</p>
+    <div class="dialog-bottom"><button class="button primary" data-close>完成</button></div>
+  </dialog>
+</body>
+</html>

@@ -1,0 +1,117 @@
+//! 浏览器入口。只跨边界传递标量，宿主负责 DOM、文件、Canvas 与 Worker。
+@file:Unsafe
+
+import src.model
+
+unsafe var active: ?^model.Session = .None
+
+@Extern("pixelChanged")
+unsafe fun changed(flags: I32)
+
+// 打开文档时先清空旧状态，依次送入序列化字段，再将它们记作历史起点。
+@Export("Open")
+pub fun Open() {
+	if let .Some(s) = active {
+		model.Clear(s)
+		return
+	}
+	active = .Some(model.New())
+}
+
+@Export("Restore")
+pub fun Restore(id: I32, value: I32) {
+	if let .Some(s) = active {
+		_ = model.Edit(s, id, value, false)
+	}
+}
+
+@Export("Ready")
+pub fun Ready() {
+	if let .Some(s) = active {
+		model.Begin(s)
+		changed(15)
+	}
+}
+
+@Export("Read")
+pub fun Read(id: I32) -> I32 {
+	if let .Some(s) = active {
+		return model.Read(s, id)
+	}
+	0
+}
+
+@Export("Edit")
+pub fun Edit(id: I32, value: I32, commit: I32) {
+	if let .Some(s) = active {
+		let flags = model.Edit(s, id, value, commit != 0)
+		if flags != 0 {
+			changed(flags)
+		}
+	}
+}
+
+@Export("SampleColor")
+pub fun SampleColor(index: I32, rgb: I32) {
+	if let .Some(s) = active {
+		model.SampleColor(s, index, rgb)
+	}
+}
+
+@Export("Limit")
+pub fun Limit(field: I32, upper: I32) -> I32 {
+	let mode = Read(0)
+	if upper == 0 {
+		model.Minimum(field, mode)
+	} else {
+		model.Maximum(field, mode)
+	}
+}
+
+@Export("DefaultValue")
+pub fun DefaultValue(mode: I32, field: I32) -> I32 {
+	model.DefaultValue(mode, field)
+}
+
+@Export("PresetColor")
+pub fun PresetColor(id: I32, index: I32) -> I32 {
+	model.PresetColor(id, index)
+}
+
+@Export("PaletteSize")
+pub fun PaletteSize(id: I32) -> I32 {
+	model.PaletteSize(id)
+}
+
+@Export("Resize")
+pub fun Resize(w: F64, h: F64, docW: F64, docH: F64, reset: I32) {
+	if let .Some(s) = active {
+		model.Resize(s.camera, w, h, docW, docH, reset != 0)
+	}
+}
+
+@Export("Zoom")
+pub fun Zoom(target: F64, x: F64, y: F64) {
+	if let .Some(s) = active {
+		model.Zoom(s.camera, target, x, y)
+	}
+}
+
+@Export("Move")
+pub fun Move(dx: F64, dy: F64) {
+	if let .Some(s) = active {
+		model.Move(s.camera, dx, dy)
+	}
+}
+
+@Export("Metric")
+pub fun Metric(id: I32) -> F64 {
+	if let .Some(s) = active {
+		return model.Metric(s.camera, id)
+	}
+	0.0
+}
+
+pub fun Main() -> I64 {
+	0
+}

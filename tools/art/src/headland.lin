@@ -1,0 +1,168 @@
+import core.math
+
+def Art {
+	fun Pine(self, x: I64, y: I64, h: I64, c: I64) {
+		let w = math.MaxI64(h / 51, 2)
+		self.BoxAt(x - w / 2, y - h, w, h + 3, c)
+		for i in 1..h {
+			let tier = math.Fract(i as F64 * 15.0 / h as F64)
+			let radius = (i as F64 * (0.12 + tier * 0.13 + self.Random() * 0.08)) as I64 + 1
+			self.Line(x, y - h + i, x - radius, y - h + i + radius * 2 / 5, w, c)
+			self.Line(x, y - h + i, x + radius, y - h + i + radius / 2, w, c)
+		}
+	}
+
+	fun Cottage(self, x: I64, base: I64, scale: I64) {
+		let w = scale
+		let h = w * 5 / 9
+		let roof = base - h
+		self.BoxAt(x - w / 2, roof, w, h, 0x3b2e5c)
+		self.BoxAt(x - w / 2, roof, w / 3, h, 0xffab75)
+		self.BoxAt(x + w / 4, roof - h / 2, w / 10, h / 2, 0x282349)
+		for j in 0..h / 2 {
+			self.BoxAt(x - w / 2 - w / 12 + j, roof - j, w + w / 6 - j * 2, 1, 0x241e48)
+			self.BoxAt(x - w / 2 - w / 16 + j, roof - j, w / 12, 1, 0xed5d4c)
+		}
+		self.BoxAt(x - w / 2 - 3, roof, w + 6, w / 18, 0x2d2347)
+		self.BoxAt(x - w / 2 + w / 10, roof + h / 3, w / 9, h / 3, 0x7f4165)
+		for i in 0..2 {
+			let u = x - w / 16 + i * w / 4
+			self.BoxAt(u, roof + h / 3, w / 7, h / 3, 0xffaa56)
+			self.BoxAt(u + w / 16, roof + h / 3, 2, h / 3, 0x58345c)
+		}
+		self.Glow(x + w / 10, roof + h / 2, w / 2, 0xffb139, 0.28)
+	}
+
+	fun Lighthouse(self, x: I64, foot: I64) {
+		let top = foot - 253
+		for j in 0..254 {
+			let w = 29 + j / 13
+			let band = j > 59 && j < 119 || j > 180 && j < 228
+			let lit = if band { 0xff5d3b } else { 0xffe0ac }
+			let side = if band { 0xae3457 } else { 0xf49890 }
+			let dim = if band { 0x631d4b } else { 0x8f6ca2 }
+			self.BoxAt(x - w, top + j, w * 2, 1, lit)
+			self.BoxAt(x - w / 2, top + j, w + w / 2, 1, side)
+			self.BoxAt(x + w / 13, top + j, w - w / 13, 1, dim)
+			self.BoxAt(x + w * 3 / 4, top + j, w / 4 + 2, 1, Mix(dim, 0x2a1d53, 0.5))
+		}
+		for i in 0..3 {
+			let y = top + 22 + i * 64
+			self.BoxAt(x - 9, y, 14, 25, 0x2e2649)
+			self.BoxAt(x - 8, y + 2, 6, 19, 0xffb75e)
+		}
+		let black = 0x181832
+		self.BoxAt(x - 14, foot - 33, 25, 34, black)
+		self.BoxAt(x - 11, foot - 30, 14, 31, 0xffb55f)
+		self.BoxAt(x - 39, top, 80, 10, 0x47254b)
+		self.BoxAt(x - 50, top - 6, 100, 10, black)
+		self.BoxAt(x - 28, top - 65, 56, 61, black)
+		self.BoxAt(x - 22, top - 57, 44, 47, 0xffc552)
+		self.BoxAt(x - 9, top - 56, 18, 40, 0xfffee3)
+		self.BoxAt(x - 12, top - 57, 4, 47, black)
+		self.BoxAt(x + 12, top - 57, 4, 47, black)
+		for i in 0..9 {
+			self.BoxAt(x - 48 + i * 12, top - 25, 3, 23, black)
+		}
+		self.BoxAt(x - 49, top - 26, 99, 4, black)
+		for i in 0..31 {
+			let w = 42 - i * 4 / 3
+			self.BoxAt(x - w, top - 65 - i, 2 * w, 1, 0x231b44)
+			self.BoxAt(x - w, top - 65 - i, w * 3 / 4, 1, 0xe85c53)
+		}
+		self.BoxAt(x - 43, top - 66, 86, 6, black)
+		self.BoxAt(x - 2, top - 118, 5, 27, black)
+		self.Ellipse(x, top - 120, 5, 5, black)
+		self.Glow(x, top - 37, 99, 0xff7741, 0.6)
+		self.Glow(x, top - 39, 30, 0xffed66, 1.0)
+		self.BoxAt(x - 6, top - 46, 12, 14, 0xfffddd)
+		self.Line(x - 140, top - 35, x - 16, top - 39, 2, 0xffd998)
+	}
+
+	fun Headland(self) {
+		for i in 0..2 {
+			for x in 0..W {
+				let u = x as F64
+				let left = Smooth(1.0 - u / 433.0)
+				let right = Smooth((u - 662.0) / 587.0)
+				let strand = Fbm(u / 93.0, 517.0 + i as F64 * 4.0)
+				let base = 705.0 - left * 156.0 - right * 253.0 + (strand - 0.45) * 57.0
+				let taper = if x > 660 { Smooth((u - 775.0 + i as F64 * 29.0) / 136.0) } else { Smooth((212.0 + i as F64 * 32.0 - u) / 130.0) }
+				let h = (base + i as F64 * 67.0 + 78.0 * (1.0 - taper)) as I64
+				let ink = if i == 0 { 0x4b366f } else { 0x302559 }
+				if (x > 789 - i * 40 || x < 201 + i * 38) && self.Random() < 0.42 {
+					let k = (15.0 + (left + right) * self.Random() * 104.0 * taper) as I64
+					self.Pine(x, h + 7, k, ink)
+				}
+				if x > 808 - i * 27 || x < 201 + i * 38 {
+					self.BoxAt(x, h, 1, (taper * (104.0 + i as F64 * 40.0)) as I64, ink)
+				}
+			}
+		}
+		for i in 0..15 {
+			let x = 750 + self.Rand(700)
+			let y = 636 + self.Rand(148)
+			let w = self.Rand(65) + 15
+			self.Ellipse(x, y, w, w / 4, 0x251e49)
+			self.BoxAt(x - w, y, w * 2, 4, 0x754776)
+		}
+		self.Lighthouse(1111, 604)
+		self.Cottage(1204, 608, 109)
+		self.Cottage(1285, 589, 89)
+		// 曲折的海岸线，叠加岩层、松林和小径。
+		for layer in 0..3 {
+			for x in 0..W {
+				let u = x as F64
+				let crest = Smooth((u - 722.0 + layer as F64 * 62.0) / 318.0)
+				let slope = Smooth((u - 1127.0) / 364.0)
+				let n = Fbm(u / 87.0, 21.0 + layer as F64 * 4.0)
+				let rock = if layer == 0 {
+					0x382550
+				} else if layer == 1 {
+					0x201c43
+				} else {
+					0x121535
+				}
+				let top = 802.0 - crest * 206.0 - slope * 66.0 + (n - 0.5) * 64.0
+				let high = top + layer as F64 * 76.0 + 127.0 * Smooth(1.0 - (u - 764.0 + layer as F64 * 84.0) / 95.0)
+				if x < 764 - layer * 84 { continue }
+				for y in high as I64..H {
+					let a = Span(y as F64, high, high + 98.0)
+					let shade = Noise(u / 30.0 + y as F64 / 58.0, y as F64 / 67.0)
+					let color = Mix(rock, 0x704077, Span(shade, 0.53, 0.95) * (1.0 - a) * 0.74)
+					self.Pixel(x, y, color)
+				}
+				if layer == 0 && (x < 994 || x > 1319) && self.Random() < 0.13 {
+					self.Pine(x, high as I64 + 6, 22 + self.Rand(if x > 1319 { 163 } else { 66 }), 0x201943)
+				}
+				self.BoxAt(x, high as I64 - 1 - self.Rand(4), 1, 5, Mix(rock, 0xee6768, 0.39))
+			}
+		}
+		for i in 0..9 {
+			let x = 865 + i * 22
+			let y = 684 - i * 10
+			self.Line(x, y, x + 24, y - 11, 4, 0x251b44)
+			self.BoxAt(x - 2, y - 5, 5, 33, 0x251b44)
+		}
+		for x in 0..W {
+			let t = x as F64
+			let ht = 979.0 - 334.0 * Smooth(1.0 - t / 531.0) - 193.0 * Smooth((t - 820.0) / 631.0) + 79.0 * (Fbm(t / 88.0, 31.2) - 0.54)
+			let y = ht as I64
+			if x < 384 && self.Random() < 0.15 {
+				self.Pine(x, y + 4, 17 + (382 - x) * self.Rand(9) / 19, 0x1d193c)
+			}
+			if x == 48 || x == 154 || x == 252 {
+				self.Pine(x, y + 1, 433 - x, 0x10142e)
+			}
+			self.BoxAt(x, y, 1, 365, 0x10132e)
+			if x % 4 == 0 {
+				let a = x - 19 + self.Rand(44)
+				let b = y - self.Rand(48)
+				self.Line(x, y + 12, a, b, 3, 0x191637)
+				if self.Rand(5) == 0 {
+					self.Ellipse(a, b, 5, 3, if x % 3 == 0 { 0xfb778e } else { 0xad5395 })
+				}
+			}
+		}
+	}
+}

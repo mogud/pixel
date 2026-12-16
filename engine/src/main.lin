@@ -1,0 +1,67 @@
+//! JS 与 WASM32 的统一入口。每个 Worker 只在工作区扩容时分配一次。
+@file:Unsafe
+
+@When(BuildTarget.ARCH == .Js || BuildTarget.ARCH == .Wasm32)
+@Extern("__wasm_alloc")
+unsafe fun reserve(bytes: I64) -> *U8
+
+@When(BuildTarget.ARCH == .Js || BuildTarget.ARCH == .Wasm32)
+@Export("Reserve")
+pub fun Reserve(bytes: I64) -> I64 {
+	if bytes < 1 || bytes > 160000000 { return 0 }
+	reserve(bytes) as I64
+}
+
+struct Frame {
+	src: *I32
+	dst: *I32
+	palette: *I32
+	errors: *I32
+	width: I32
+	height: I32
+	count: I32
+	mode: I32
+	size: I32
+	strength: I32
+	bright: I32
+	contrast: I32
+	saturation: I32
+	opacity: I32
+}
+
+// 工作区布局为输入和输出各 width*height 个 RGBA8、32 个 RGB 色值和取色/误差复用区。
+@Export("Process")
+pub fun Process(base: I64, width: I32, height: I32, mode: I32, size: I32, strength: I32, bright: I32, contrast: I32, saturation: I32, opacity: I32, count: I32) -> I32 {
+	if base <= 0 || width < 1 || height < 1 || width > 8192 || height > 8192 || width * height > 16777216 {
+		return 1
+	}
+	if mode < 0 || mode > 5 || size < 1 || size > 48 || strength < 0 || strength > 100 || opacity < 0 || opacity > 100 {
+		return 2
+	}
+	if count < 0 || count == 1 || count > 32 || bright < -100 || bright > 100 || contrast < -100 || contrast > 100 || saturation < -100 || saturation > 100 {
+		return 3
+	}
+	let bytes = (width * height) as I64 * 4
+	var frame = Frame{
+		src: base as *I32
+		dst: (base + bytes) as *I32
+		palette: (base + 2 * bytes) as *I32
+		errors: (base + 2 * bytes + 128) as *I32
+		width: width
+		height: height
+		count: count
+		mode: mode
+		size: size
+		strength: strength
+		bright: bright
+		contrast: contrast + 100
+		saturation: saturation + 100
+		opacity: opacity
+	}
+	Render(&frame)
+	0
+}
+
+pub fun Main() -> I64 {
+	0
+}

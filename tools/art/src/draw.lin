@@ -1,0 +1,145 @@
+//! 画廊源图的纯 Lin 光栅工具。所有颜色为 0xRRGGBB。
+import core.math
+import std.fs
+
+const W: I64 = 1440
+const H: I64 = 960
+const TAU: F64 = 6.283185307179586
+
+struct Generator {
+	n: I64 = 429421
+}
+
+struct Art {
+	rgb: List[I64]
+	gen: ^Generator
+}
+
+fun Start() -> ^Art {
+	let pixels: List[I64] = []
+	for _ in 0..W * H {
+		pixels.Push(0)
+	}
+	box Art{ rgb: pixels; gen: box Generator{} }
+}
+
+fun Unit01(v: F64) -> F64 {
+	math.Clamp(v, 0.0, 1.0)
+}
+
+fun Smooth(v: F64) -> F64 {
+	let t = Unit01(v)
+	t * t * (3.0 - 2.0 * t)
+}
+
+fun Mix(a: I64, b: I64, ratio: F64) -> I64 {
+	let r = (Unit01(ratio) * 256.0) as I64
+	let d = 256 - r
+	let rb = (a & 0xff00ff) * d + (b & 0xff00ff) * r + 0x800080 >> 8
+	let g = (a & 0xff00) * d + (b & 0xff00) * r + 0x8000 >> 8
+	rb & 0xff00ff | g & 0x00ff00
+}
+
+fun Hash(x: I64, y: I64) -> F64 {
+	let m = x * 1619 + y * 31337 + 12345 & 0xffffffff
+	let n = m << 13 ^ m
+	let z = n * (n * n * 15731 + 789221) + 1376312589
+	(z >> 1 & 0x7fffffff) as F64 / 2147483648.0
+}
+
+fun Noise(x: F64, y: F64) -> F64 {
+	let i = math.Floor(x) as I64
+	let j = math.Floor(y) as I64
+	let u = Smooth(x - i as F64)
+	let v = Smooth(y - j as F64)
+	let a = math.Lerp(Hash(i, j), Hash(i + 1, j), u)
+	let b = math.Lerp(Hash(i, j + 1), Hash(i + 1, j + 1), u)
+	math.Lerp(a, b, v)
+}
+
+fun Fbm(x: F64, y: F64) -> F64 {
+	var f = 0.0
+	var amp = 0.53
+	var u = x
+	var v = y
+	for _ in 0..5 {
+		f += amp * Noise(u, v)
+		let a = u
+		u = u * 1.82 + v * 0.91 + 13.2
+		v = v * 1.82 - a * 0.91 + 24.0
+		amp *= 0.5
+	}
+	f
+}
+
+fun Span(x: F64, left: F64, right: F64) -> F64 {
+	Unit01((x - left) / (right - left))
+}
+
+def Art {
+	fun Random(self) -> F64 {
+		self.gen.n = self.gen.n * 1664525 + 1013904223 & 0xffffffff
+		self.gen.n as F64 / 4294967296.0
+	}
+
+	fun Rand(self, size: I64) -> I64 {
+		(self.Random() * size as F64) as I64
+	}
+
+	fun Pixel(self, x: I64, y: I64, col: I64) {
+		if x >= 0 && x < W && y >= 0 && y < H {
+			self.rgb[y * W + x] = col
+		}
+	}
+
+	fun BoxAt(self, x: I64, y: I64, w: I64, h: I64, col: I64) {
+		for v in math.MaxI64(0, y)..math.MinI64(y + h, H) {
+			for u in math.MaxI64(0, x)..math.MinI64(x + w, W) {
+				self.rgb[v * W + u] = col
+			}
+		}
+	}
+
+	fun Ellipse(self, x: I64, y: I64, w: I64, h: I64, col: I64) {
+		if h <= 0 || w <= 0 { return }
+		for dy in -h..h + 1 {
+			let t = dy as F64 / h as F64
+			let r = (w as F64 * math.Sqrt(1.0 - t * t)) as I64
+			self.BoxAt(x - r, y + dy, r * 2 + 1, 1, col)
+		}
+	}
+
+	fun Line(self, x: I64, y: I64, u: I64, v: I64, w: I64, col: I64) {
+		let n = math.MaxI64(1, math.MaxI64(math.AbsI64(u - x), math.AbsI64(v - y)))
+		for i in 0..n + 1 {
+			self.BoxAt(x + (u - x) * i / n - w / 2, y + (v - y) * i / n - w / 2, w, w, col)
+		}
+	}
+
+	fun Glow(self, x: I64, y: I64, r: I64, col: I64, light: F64) {
+		for v in math.MaxI64(0, y - r)..math.MinI64(H, y + r) {
+			for u in math.MaxI64(0, x - r)..math.MinI64(W, x + r) {
+				let d2 = (v - y) * (v - y) + (u - x) * (u - x)
+				if d2 < r * r {
+					let t = 1.0 - math.Sqrt(d2 as F64) / r as F64
+					self.rgb[v * W + u] = Mix(self.rgb[v * W + u], col, t * t * light)
+				}
+			}
+		}
+	}
+
+	fun Save(self, name: String) -> Bool {
+		let data: List[U8] = []
+		let head = "P6\n1440 960\n255\n"
+		for i in 0..head.Len() {
+			data.Push(head.ByteAt(i))
+		}
+		for c in self.rgb {
+			data.Push((c >> 16) as U8)
+			data.Push((c >> 8) as U8)
+			data.Push(c as U8)
+		}
+		Println("Rendered " + name)
+		fs.WriteBytes(".lin/tmp/" + name + ".ppm", data)
+	}
+}

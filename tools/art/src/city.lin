@@ -1,0 +1,164 @@
+//! 夜城。分层窗格、霓虹招牌与屋顶上的猫。
+import core.math
+
+def Art {
+	fun Building(self, x: I64, top: I64, width: I64, depth: I64) {
+		let u = width / 4
+		let t = depth as F64 / 4.0
+		let base = Mix(0x994bc3, 0x090a28, t)
+		let side = Mix(0x622aa7, 0x121231, t)
+		let ink = Mix(0x7e449e, 0x060f27, t)
+		let light = if self.Rand(2) == 0 { 0x2fddff } else { 0xff4da7 }
+		let glow = Mix(0xff75cd, light, t)
+		let w = 3 + depth * 2 + self.Rand(3)
+		let h = 3 + depth * 2
+		let antenna = 9 + self.Rand(width * 2 / 3)
+		self.BoxAt(x + u, top - antenna, 2 + depth, antenna, ink)
+		self.BoxAt(x + u, top - antenna, 3 + depth, 5, 0xff54b9)
+		self.Glow(x + u, top - antenna, 14, 0xff1d6e, 0.65)
+		self.BoxAt(x + width / 6, top - width / 10, width * 2 / 3, width / 10, base)
+		self.BoxAt(x, top, width, H - top, side)
+		self.BoxAt(x + u, top, width - u, H - top, base)
+		self.BoxAt(x + u, top, width - u, 2 + depth, glow)
+		let pitch = w + 3 + depth
+		for j in 0..(H - top) / (h + 5 + depth) {
+			let row = top + j * (h + 5 + depth) + 10
+			if j % 6 == 0 && depth >= 2 {
+				self.BoxAt(x, row - 4, width, 4, ink)
+			}
+			for i in 0..(width - u - 5) / pitch {
+				let col = x + u + 4 + i * pitch
+				let f = self.Random()
+				var tint = Mix(side, glow, if f < 0.66 { f * 0.46 } else { f })
+				if f > 0.94 {
+					tint = Mix(0xffd58e, 0xffffde, self.Random())
+				}
+				self.BoxAt(col, row, w, h, tint)
+				if f > 0.66 {
+					self.BoxAt(col, row, w, 2, glow)
+				}
+			}
+			self.BoxAt(x + 6, row, u - 12, h / 2, ink)
+		}
+		if depth >= 2 {
+			self.BoxAt(x + 3, top, 3, H - top, light)
+			self.BoxAt(x + 9, top, 2, H - top, Mix(base, glow, 0.3))
+			self.Glow(x + u, top, 105, glow, 0.34)
+		}
+		if depth >= 3 {
+			self.BoxAt(x - 7, top + 33, u + 4, 102, ink)
+			self.BoxAt(x - 4, top + 34, u - 2, 96, glow)
+			self.BoxAt(x, top + 37, u - 10, 91, side)
+			for i in 0..4 {
+				self.BoxAt(x + 3, top + 47 + i * 20, u - 15, 6, glow)
+			}
+			self.Glow(x + u / 2, top + 76, 110, light, 0.4)
+		}
+	}
+
+	fun RoofCat(self, x: I64, y: I64) {
+		let black = 0x08091d
+		let lit = 0xff6bba
+		let edge = 0x624bc3
+		for pass in 0..2 {
+			for i in 0..159 {
+				let t = i as F64 / 158.0
+				let u = x + (math.Sin(t * 3.9 + 0.2) * 75.0 + t * 117.0) as I64
+				let v = y - 17 + (t * t * 150.0) as I64
+				if pass == 0 {
+					self.Ellipse(u - 1, v - 3, 16, 15, edge)
+				} else {
+					self.Ellipse(u, v, 14, 14, black)
+				}
+			}
+		}
+		self.Ellipse(x, y - 84, 76, 95, edge)
+		self.Ellipse(x - 24, y - 90, 54, 115, lit)
+		self.Ellipse(x + 2, y - 84, 72, 90, black)
+		self.Ellipse(x - 18, y - 89, 55, 114, black)
+		self.Ellipse(x - 43, y - 208, 67, 62, lit)
+		self.Ellipse(x - 39, y - 205, 66, 61, black)
+		for i in 0..61 {
+			self.BoxAt(x - 98 + i / 11, y - 299 + i, i, 1, lit)
+			self.BoxAt(x + 18 - i, y - 300 + i, i + 2, 1, edge)
+		}
+		for i in 0..62 {
+			self.BoxAt(x - 93 + i / 11, y - 294 + i, i, 1, black)
+			self.BoxAt(x + 13 - i, y - 296 + i, i, 1, black)
+		}
+		self.Line(x - 87, y - 164, x + 6, y - 160, 12, 0x94407d)
+		self.Line(x - 87, y - 169, x + 2, y - 166, 3, lit)
+		for i in 0..3 {
+			self.Line(x - 99, y - 201 + i * 6, x - 137, y - 211 + i * 14, 2, black)
+		}
+		self.Ellipse(x - 79, y - 147, 10, 9, 0xff9b57)
+		self.Glow(x - 83, y - 154, 33, 0xf9614f, 0.47)
+	}
+
+	fun City(self) {
+		for y in 0..H {
+			for x in 0..W {
+				let u = x as F64
+				let v = y as F64
+				let t = Smooth(v / 680.0)
+				let sky = Mix(0x100b48, 0x7f38d3, Smooth(v / 448.0))
+				let c = Mix(sky, 0xff6b94, t * t)
+				let n = Fbm(u / 298.0, v / 144.0)
+				self.Pixel(x, y, Mix(c, 0x5c21b6, Smooth((n - 0.43) * 5.0) * 0.35))
+			}
+		}
+		for _ in 0..1800 {
+			let x = self.Rand(W)
+			let y = self.Rand(630)
+			self.Ellipse(x, y, 1, 1, Mix(0x754fd3, 0xffdafd, self.Random()))
+		}
+		self.Glow(550, 316, 473, 0xff51bc, 0.91)
+		let r = 183
+		for i in -r..r + 1 {
+			let t = i as F64 / r as F64
+			let w = (math.Sqrt(1.0 - t * t) * r as F64) as I64
+			self.BoxAt(550 - w, 316 + i, 2 * w, 1, Mix(0xfffac6, 0xff7398, t * 0.49 + 0.5))
+		}
+		for _ in 0..31 {
+			let x = self.Rand(W)
+			let y = 289 + self.Rand(252)
+			self.BoxAt(x - 260, y, 180 + self.Rand(311), 1 + self.Rand(5), Mix(0xf879b9, 0xffb6bb, self.Random()))
+		}
+		for k in 0..4 {
+			var x = -39
+			for x < W {
+				let width = 34 + 28 * k + self.Rand(49)
+				let span = math.AbsI64(x - 561)
+				let y = 512 + k * 99 - span / 4 - self.Rand(157) + 82
+				self.Building(x, y, width, k)
+				x += width - 3
+			}
+		}
+		self.Building(774, 291, 115, 3)
+		self.Building(795, 171, 65, 3)
+		self.Glow(823, 173, 93, 0x48d7ff, 0.6)
+		self.Building(1274, 224, 199, 4)
+		self.Building(-37, 72, 186, 4)
+		self.Building(123, 408, 142, 4)
+		self.Building(1164, 437, 144, 4)
+		let black = 0x08091d
+		for x in 0..W {
+			let v = (x - 526) * (x - 526) / 1993
+			self.BoxAt(x, 90 - v, 1, 4, black)
+			self.BoxAt(x, 113 - v - x / 23, 1, 2, black)
+			self.BoxAt(x, 72 - v + x / 19, 1, 5, black)
+		}
+		self.BoxAt(0, 782, W, 12, black)
+		self.BoxAt(0, 770, W, 4, 0xfd69b9)
+		for i in 0..19 {
+			self.BoxAt(i * 83, 782, 8, 181, black)
+		}
+		self.BoxAt(0, 906, W, 67, black)
+		self.BoxAt(0, 900, W, 6, 0x9556f2)
+		self.BoxAt(881, 792, 490, 168, 0x121035)
+		self.BoxAt(887, 804, 472, 22, black)
+		self.BoxAt(874, 787, 505, 13, 0x7040b1)
+		self.BoxAt(874, 786, 500, 4, 0xff77af)
+		self.RoofCat(1051, 790)
+	}
+}

@@ -1,0 +1,27 @@
+import std.os
+
+pub fun Main() -> I64 {
+	let args = os.Args()
+	let name = if args.Len() > 1 { args[1] } else { "" }
+	let a = Start()
+	if name == "" || name == "coast" {
+		a.Coast()
+		if !a.Save("coast") { return 1 }
+	}
+	if name == "" || name == "orbit" {
+		let scene = Start()
+		scene.Orbit()
+		if !scene.Save("orbit") { return 1 }
+	}
+	if name == "" || name == "alpine" {
+		let scene = Start()
+		scene.Alpine()
+		if !scene.Save("alpine") { return 1 }
+	}
+	if name == "" || name == "city" {
+		let scene = Start()
+		scene.City()
+		if !scene.Save("city") { return 1 }
+	}
+	0
+}

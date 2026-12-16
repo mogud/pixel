@@ -1,0 +1,57 @@
+//! 构建时选取真正参与编译的顶层函数，供网页内查看和跳转。拒绝悄悄留下过期片段。
+import std.fs
+import std.json
+import std.strings
+
+struct Example {
+	path: String
+	marker: String
+}
+
+fun Snippet(example: Example) -> ?^json.JsonValue {
+	let text = fs.ReadText(example.path)
+	let begin = text.IndexOf(example.marker)
+	if begin < 0 { return .None }
+	let rest = text.Slice(begin, text.Len())
+	let end = rest.IndexOf("\n}")
+	if end < 0 { return .None }
+	var line = 1
+	for i in 0..begin {
+		if text.ByteAt(i) == b'\n' {
+			line += 1
+		}
+	}
+	let fields: List[json.JsonEntry] = []
+	fields.Push(json.JsonEntry{ key: "path"; val: box json.JsonValue.Str(example.path) })
+	fields.Push(json.JsonEntry{ key: "line"; val: box json.JsonValue.Int(line) })
+	fields.Push(json.JsonEntry{ key: "code"; val: box json.JsonValue.Str(rest.Slice(0, end + 2)) })
+	.Some(box json.JsonValue.Obj(fields))
+}
+
+pub fun Main() -> I64 {
+	let tile = "engine/src/tile.lin"
+	let examples: List[Example] = []
+	examples.Push(Example{ path: tile; marker: "fun Shade(" })
+	examples.Push(Example{ path: "engine/src/diffuse.lin"; marker: "fun Diffuse(" })
+	examples.Push(Example{ path: tile; marker: "fun Character(" })
+	examples.Push(Example{ path: tile; marker: "fun Dot(" })
+	examples.Push(Example{ path: tile; marker: "fun Stripe(" })
+	examples.Push(Example{ path: tile; marker: "fun Gradient(" })
+	examples.Push(Example{ path: "src/main.lin"; marker: "@Export(\"Edit\")" })
+	examples.Push(Example{ path: "engine/src/main.lin"; marker: "@Export(\"Process\")" })
+	let items: List[^json.JsonValue] = []
+	for example in examples {
+		if let .Some(value) = Snippet(example) {
+			items.Push(value)
+		} else {
+			Println("Missing Lin example in " + example.path + "  " + example.marker)
+			return 1
+		}
+	}
+	let array = json.JsonValue.Arr(items)
+	if fs.WriteText("web/build/source.json", array.Stringify() + "\n") {
+		0
+	} else {
+		1
+	}
+}

@@ -1,0 +1,102 @@
+//! 内部颜色为 0xRRGGBB，画布以小端 RGBA8 读写。全程使用整数保证后端一致。
+@file:Unsafe
+
+fun Clip(x: I32) -> I32 {
+	if x < 0 {
+		0
+	} else if x > 255 {
+		255
+	} else {
+		x
+	}
+}
+
+fun RGB(r: I32, g: I32, b: I32) -> I32 {
+	Clip(r) << 16 | Clip(g) << 8 | Clip(b)
+}
+
+fun R(c: I32) -> I32 {
+	c >> 16 & 255
+}
+
+fun G(c: I32) -> I32 {
+	c >> 8 & 255
+}
+
+fun B(c: I32) -> I32 {
+	c & 255
+}
+
+fun Luma(c: I32) -> I32 {
+	R(c) * 77 + G(c) * 150 + B(c) * 29 + 128 >> 8
+}
+
+fun Blend(c: I32, d: I32, t: I32) -> I32 {
+	let k = 100 - t
+	RGB((R(c) * k + R(d) * t + 50) / 100, (G(c) * k + G(d) * t + 50) / 100, (B(c) * k + B(d) * t + 50) / 100)
+}
+
+fun Offset(c: I32, n: I32) -> I32 {
+	RGB(R(c) + n, G(c) + n, B(c) + n)
+}
+
+fun Distance(a: I32, b: I32) -> I32 {
+	let dr = R(a) - R(b)
+	let dg = G(a) - G(b)
+	let db = B(a) - B(b)
+	dr * dr * 3 + dg * dg * 4 + db * db * 2
+}
+
+fun Nearest(f: *Frame, c: I32) -> I32 {
+	if f.count == 0 { return c }
+	var best = 0i32
+	var error = 999999i32
+	let colors = f.palette
+	let count = f.count
+	var i = 0i32
+	for i < count {
+		let color = colors[i]
+		let d = Distance(c, color)
+		if d < error {
+			error = d
+			best = color
+			if d == 0 { break }
+		}
+		i += 1
+	}
+	best
+}
+
+fun Tone(f: *Frame, channel: I32, lum: I32) -> I32 {
+	let value = (channel - lum) * f.saturation / 100 + lum
+	(value - 128) * f.contrast / 100 + 128 + f.bright * 2
+}
+
+fun Sample(f: *Frame, x: I32, y: I32, right: I32, bottom: I32) -> I32 {
+	var red = 0i32
+	var green = 0i32
+	var blue = 0i32
+	var weight = 0i32
+	let pixels = f.src
+	let width = f.width
+	var v = y
+	for v < bottom {
+		var i = v * width + x
+		let end = v * width + right
+		for i < end {
+			let p = pixels[i]
+			let a = p >> 24 & 255
+			red += (p & 255) * a
+			green += (p >> 8 & 255) * a
+			blue += (p >> 16 & 255) * a
+			weight += a
+			i += 1
+		}
+		v += 1
+	}
+	if weight == 0 { return -1 }
+	let c = RGB((red + weight / 2) / weight, (green + weight / 2) / weight, (blue + weight / 2) / weight)
+	if f.bright == 0 && f.contrast == 100 && f.saturation == 100 { return c }
+	let l = Luma(c)
+	RGB(Tone(f, R(c), l), Tone(f, G(c), l), Tone(f, B(c), l))
+}

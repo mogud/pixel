@@ -1,8 +1,8 @@
 # Pixel Studio · Lin 像素工作室
 
-[打开在线工作台](https://mogud.github.io/pixel/) · [查看像素内核](engine/src/) · [Lin 问题记录](docs/lin-issues.md)
+[打开在线工作台](https://mogud.github.io/pixel/) · [查看像素内核](engine/src/)
 
-把一张照片变成像素画、掌机风格的抖动图或 ASCII 字符画，直接在浏览器里导出 PNG。编辑器由 [Lin 0.10.0](https://github.com/mogud/lin/releases/tag/0.10.0) 编译为 JavaScript，同一份图像内核可以在 WebAssembly 和 JavaScript 之间切换。
+把一张照片变成像素画、掌机风格的抖动图或 ASCII 字符画，直接在浏览器里导出 PNG。编辑器由 [Lin 0.11.1](https://github.com/mogud/lin/releases/tag/0.11.1) 编译为 JavaScript，同一份图像内核可以在 WebAssembly 和 JavaScript 之间切换。
 
 [![Pixel Studio 工作台，日落海岸、六种效果和自动提取的十六色调色板](docs/studio.png)](https://mogud.github.io/pixel/)
 
@@ -44,7 +44,7 @@
 
 ## 本地运行
 
-需要 [just](https://github.com/casey/just)。`just setup` 会下载并校验 Lin 0.10.0，安装到项目内的 `.lin/`，不修改系统 PATH。支持 Windows x64、Linux x64 / ARM64 和 macOS ARM64。已有合适版本的 `lin` 时可以跳过 setup。
+需要 [just](https://github.com/casey/just)。`just setup` 会下载并校验 Lin 0.11.1，安装到项目内的 `.lin/`，不修改系统 PATH。支持 Windows x64、Linux x64 / ARM64 和 macOS ARM64。已有合适版本的 `lin` 时可以跳过 setup。
 
 ```sh
 git clone https://github.com/mogud/pixel.git

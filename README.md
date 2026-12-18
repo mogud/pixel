@@ -2,7 +2,7 @@
 
 [打开在线工作台](https://mogud.github.io/pixel/) · [查看像素内核](engine/src/)
 
-把一张照片变成像素画、掌机风格的抖动图或 ASCII 字符画，直接在浏览器里导出 PNG。编辑器由 [Lin 0.11.1](https://github.com/mogud/lin/releases/tag/0.11.1) 编译为 JavaScript，同一份图像内核可以在 WebAssembly 和 JavaScript 之间切换。
+把一张照片变成像素画、掌机风格的抖动图或 ASCII 字符画，直接在浏览器里导出 PNG。编辑器由 [Lin 0.11.1](https://github.com/linlang-dev/lin/releases/tag/0.11.1) 编译为 JavaScript，同一份图像内核可以在 WebAssembly 和 JavaScript 之间切换。
 
 [![Pixel Studio 工作台，日落海岸、六种效果和自动提取的十六色调色板](docs/studio.png)](https://mogud.github.io/pixel/)
 
